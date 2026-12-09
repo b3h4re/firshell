@@ -1,0 +1,34 @@
+# FirShell
+
+A keyboard-driven web search launcher for Wayland. Run `fir`, type a query, and press **Enter** to open it in your browser. Requires a compositor with layer-shell support.
+
+| Input | Action |
+| --- | --- |
+| `linux audio` | Search with the first configured engine |
+| `:gh waybar` | Search GitHub |
+| `:u example.org` | Open a URL |
+| `:` | Show matching commands |
+
+Use **↑ / ↓** to select a suggestion and keep typing to edit it. **Esc** closes the launcher.
+
+## Install
+
+From the repository root:
+
+- **Arch Linux** (requires `base-devel`): `(cd packaging/arch && makepkg -si)`
+- **Nix with flakes**: `nix profile install .` or try it with `nix run .`
+- **Nix without flakes**: `nix-build && ./result/bin/fir`
+
+For a manual build, install a C++20 compiler, CMake, pkg-config, GTK 3, gtkmm 3, gtk-layer-shell, libcurl, nlohmann/json, and toml++. Then run:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/fir
+```
+
+## Configuration
+
+Set search engines, suggestions, and the URL opener in `~/.config/firshell/config.toml`. Customize the appearance in `~/.config/firshell/style.css`. Both files are optional. See the [example config](default.toml) and [stylesheet](style.css).
+
+[GPL-3.0-or-later](LICENSE)
