@@ -1,6 +1,7 @@
 #pragma once
 
 #include "provider.hpp"
+#include <toml++/toml.hpp>
 #include <array>
 #include <memory>
 #include <gtkmm.h>
@@ -11,7 +12,7 @@ namespace bthistle {
 
 class ThistleApp {
 public:
-    ThistleApp(int& argc, char**& argv);
+    ThistleApp(int& argc, char**& argv, const toml::table& config = {});
 
     ThistleApp(const ThistleApp&) = delete;
     ThistleApp& operator=(const ThistleApp&) = delete;
@@ -54,6 +55,7 @@ private:
     bool navigateSuggestions(GdkEventKey* event);
 
 
+    void applyConfig(const toml::table& config);
     void setupWindow();
     void loadCss();
 

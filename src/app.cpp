@@ -10,11 +10,16 @@
 
 namespace bthistle {
 
-ThistleApp::ThistleApp(int& argc, char**& argv) 
+ThistleApp::ThistleApp(int& argc, char**& argv, const toml::table& config)
             : gtkApp_(Gtk::Application::create(argc, argv, "org.b3h4re.thistle")) {
 
     setupWindow();
     loadCss();
+    applyConfig(config);
+}
+
+void ThistleApp::applyConfig(const toml::table&) {
+    // Configuration options will be applied here.
 }
 
 void ThistleApp::setupWindow() {
