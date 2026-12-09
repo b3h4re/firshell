@@ -11,19 +11,21 @@
 namespace bthistle {
 
 enum class SearchType {
-    Google, DuckDuckGo, Bing, YouTube, Wikipedia, ArchWiki, NixPackages, GitHub
+    OpenSearch, DuckDuckGo, YouTube, NixPackages, GitHub
 };
 
 struct SearchQuery {
     SearchType type;
     std::string text;
+    std::string suggestionsUrl;
 };
 
 struct SearchEngine {
-    std::optional<SearchType> type;
+    SearchType type;
     std::string prefix;
     std::string name;
     std::string url;
+    std::string suggestionsUrl;
 };
 
 

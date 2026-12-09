@@ -1,11 +1,8 @@
 #include "provider.hpp"
-#include "parser/archwiki.hpp"
-#include "parser/bing.hpp"
 #include "parser/duck.hpp"
 #include "parser/github.hpp"
-#include "parser/google.hpp"
+#include "parser/open_search.hpp"
 #include "parser/nix_packages.hpp"
-#include "parser/wikipedia.hpp"
 #include "parser/youtube.hpp"
 
 #include <curl/curl.h>
@@ -68,32 +65,22 @@ std::vector<std::string> SearchProvider::fetch(const SearchQuery& query) {
     const std::string text(encoded);
     curl_free(encoded);
 
-    auto fetchSuggestions = [&](const std::string& endpoint, auto parse) {
-        const auto response = curl_.query(endpoint + text);
-        return response ? parse(*response) : std::vector<std::string>{};
-    };
-
+    const auto response = curl_.query(query.suggestionsUrl + text);
+    if (!response) {
+        return {};
+    }
     switch (query.type) {
     case SearchType::DuckDuckGo:
-        return fetchSuggestions("https://duckduckgo.com/ac/?q=", DuckParser::parse);
-    case SearchType::Google:
-        return fetchSuggestions("https://suggestqueries.google.com/complete/search?client=firefox&q=", GoogleParser::parse);
-    case SearchType::Bing:
-        return fetchSuggestions("https://api.bing.com/osjson.aspx?query=", BingParser::parse);
+        return DuckParser::parse(*response);
     case SearchType::YouTube:
-        return fetchSuggestions("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=", YouTubeParser::parse);
-    case SearchType::Wikipedia:
-        return fetchSuggestions("https://en.wikipedia.org/w/api.php?action=opensearch&format=json&search=", WikipediaParser::parse);
-    case SearchType::ArchWiki:
-        return fetchSuggestions("https://wiki.archlinux.org/api.php?action=opensearch&format=json&search=", ArchWikiParser::parse);
+        return YouTubeParser::parse(*response);
     case SearchType::GitHub:
-        return fetchSuggestions("https://api.github.com/search/repositories?q=", GitHubParser::parse);
+        return GitHubParser::parse(*response);
     case SearchType::NixPackages:
-        // The NixOS search frontend publishes these read-only index credentials.
-        return fetchSuggestions("https://aWVSALXpZv:X8gPHnzL52wFEekuxsfQ9cSh@search.nixos.org/backend/"
-                "latest-*-nixos-unstable/_search?df=package_attr_name&_source=package_attr_name&q=", NixPackagesParser::parse);
+        return NixPackagesParser::parse(*response);
+    default:
+        return OpenSearchParser::parse(*response);
     }
-    return {};
 }
 
 }

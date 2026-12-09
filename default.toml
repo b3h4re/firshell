@@ -1,6 +1,6 @@
 [search]
 providers = [
-    # command  display name   base url
+    # command  display name    search URL                                       optional OpenSearch suggestions URL
     ["g",      "Google",      "https://google.com/search?q="],
     ["d",      "DuckDuckGo",  "https://duckduckgo.com/?q="],
     ["b",      "Bing",        "https://bing.com/search?q="],

@@ -20,14 +20,13 @@ ThistleApp::ThistleApp(int& argc, char**& argv, const toml::table& config)
 
 void ThistleApp::applyConfig(const toml::table& cfg) {
     providers_ = {
-        {SearchType::Google, ":g", "Google", "https://google.com/search?q="},
-        {SearchType::DuckDuckGo, ":d", "DuckDuckGo", "https://duckduckgo.com/?q="},
-        {SearchType::Bing, ":b", "Bing", "https://bing.com/search?q="},
-        {SearchType::YouTube, ":yt", "YouTube","https://youtube.com/results?search_query="},
-        {SearchType::Wikipedia, ":w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="},
-        {SearchType::ArchWiki, ":aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search="},
-        {SearchType::NixPackages, ":np", "Nix Packages", "https://search.nixos.org/packages?query="},
-        {SearchType::GitHub, ":gh", "GitHub", "https://github.com/search?q="}
+        {SearchType::OpenSearch, ":g", "Google", "https://google.com/search?q=", "https://suggestqueries.google.com/complete/search?client=firefox&q="},
+        {SearchType::DuckDuckGo, ":d", "DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com/ac/?q="},
+        {SearchType::OpenSearch, ":b", "Bing", "https://bing.com/search?q=", "https://api.bing.com/osjson.aspx?query="},
+        {SearchType::YouTube, ":yt", "YouTube","https://youtube.com/results?search_query=", "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q="},
+        {SearchType::OpenSearch, ":w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search=", "https://en.wikipedia.org/w/api.php?action=opensearch&format=json&search="},
+        {SearchType::OpenSearch, ":aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search=", "https://wiki.archlinux.org/api.php?action=opensearch&format=json&search="},
+        {SearchType::GitHub, ":gh", "GitHub", "https://github.com/search?q=", "https://api.github.com/search/repositories?q="}
     };
 
     const auto* entries = cfg["search"]["providers"].as_array();
@@ -38,7 +37,7 @@ void ThistleApp::applyConfig(const toml::table& cfg) {
     std::vector<SearchEngine> configured;
     for (const auto& entry : *entries) {
         const auto* row = entry.as_array();
-        if (!row || row->size() != 3) {
+        if (!row || (row->size() != 3 && row->size() != 4)) {
             continue;
         }
 
@@ -57,11 +56,22 @@ void ThistleApp::applyConfig(const toml::table& cfg) {
         // A custom keyword can still use autocomplete for a known search URL.
         auto builtin = std::find_if(providers_.begin(), providers_.end(),
             [&](const SearchEngine& engine) { return engine.url == *url; });
-        std::optional<SearchType> type;
+        SearchType type = SearchType::OpenSearch;
+        std::string suggestionsUrl = *url;
         if (builtin != providers_.end()) {
             type = builtin->type;
+            suggestionsUrl = builtin->suggestionsUrl;
         }
-        configured.push_back({type, std::move(prefix), std::move(*name), std::move(*url)});
+        if (row->size() == 4) {
+            auto endpoint = (*row)[3].value<std::string>();
+            if (!endpoint || endpoint->empty()) {
+                continue;
+            }
+            suggestionsUrl = std::move(*endpoint);
+            type = SearchType::OpenSearch;
+        }
+        configured.push_back({type, std::move(prefix), std::move(*name), std::move(*url),
+                              std::move(suggestionsUrl)});
     }
 
     if (!configured.empty()) {
@@ -277,8 +287,8 @@ void ThistleApp::updateQuery() {
         }
     }
 
-    if (!applyingSuggestion_ && selected->type && !query.empty()) {
-        debounceSuggestions({*selected->type, query});
+    if (!applyingSuggestion_ && !query.empty()) {
+        debounceSuggestions({selected->type, query, selected->suggestionsUrl});
     }
     // Encode the query for use inside a URL
     gchar* encoded = g_uri_escape_string(
