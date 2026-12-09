@@ -52,6 +52,7 @@ private:
     void debounceSuggestions(SearchQuery query);
     void showSuggestions(const std::vector<std::string>& results);
     void updateQuery();
+    void executeQuery();
     bool navigateSuggestions(GdkEventKey* event);
 
 

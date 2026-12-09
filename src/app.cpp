@@ -113,6 +113,7 @@ void ThistleApp::setupWindow() {
     entry_.set_placeholder_text("Search or enter URL...");
 
     entry_.signal_changed().connect(sigc::mem_fun(*this, &ThistleApp::updateQuery));
+    entry_.signal_activate().connect(sigc::mem_fun(*this, &ThistleApp::executeQuery));
     entry_.signal_key_press_event().connect(sigc::mem_fun(*this, &ThistleApp::navigateSuggestions), false);
     root_.pack_start(entry_, Gtk::PACK_SHRINK);
 
@@ -227,6 +228,22 @@ void ThistleApp::run() {
     currentQuery_.reset();
 }
 
+void ThistleApp::executeQuery() {
+    debounceTimer_.disconnect();
+    const auto url = url_.get_text();
+    if (url.empty() || queryValue_.get_text().empty()) {
+        return;
+    }
+
+    GError* error = nullptr;
+    if (!g_app_info_launch_default_for_uri(url.c_str(), nullptr, &error)) {
+        g_warning("Could not open URL: %s", error->message);
+        g_error_free(error);
+        return;
+    }
+    window_.close();
+}
+
 void ThistleApp::updateQuery() {
     const std::string input = entry_.get_text().raw();
     if (!applyingSuggestion_) {
@@ -246,7 +263,8 @@ void ThistleApp::updateQuery() {
             query = start == std::string::npos ? "" : input.substr(start);
             engineValue_.set_text("URL");
             queryValue_.set_text(query);
-            url_.set_text(query);
+            url_.set_text(!query.empty() && !g_uri_peek_scheme(query.c_str())
+                              ? "https://" + query : query);
             return;
         }
 
