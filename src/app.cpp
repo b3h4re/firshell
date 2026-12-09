@@ -47,6 +47,15 @@ void ThistleApp::setupWindow() {
     root_ = Gtk::Box(Gtk::ORIENTATION_VERTICAL, 12);
     window_.add(root_);
 
+    // Search engine buttons
+    engines_.set_selection_mode(Gtk::SELECTION_NONE);
+    engines_.set_column_spacing(6);
+    engines_.set_row_spacing(6);
+    engines_.set_max_children_per_line(8);
+    engines_.set_homogeneous(false);
+
+    root_.pack_start(engines_, Gtk::PACK_SHRINK);
+
     // Search input
     entry_.set_placeholder_text("Search or enter URL...");
 
@@ -59,15 +68,6 @@ void ThistleApp::setupWindow() {
         suggestions_.pack_start(*row, Gtk::PACK_SHRINK);
     }
     root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
-
-    // Search engine buttons
-    engines_.set_selection_mode(Gtk::SELECTION_NONE);
-    engines_.set_column_spacing(6);
-    engines_.set_row_spacing(6);
-    engines_.set_max_children_per_line(8);
-    engines_.set_homogeneous(false);
-
-    root_.pack_start(engines_, Gtk::PACK_SHRINK);
 
     // Separator
     separator_ = Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL);
