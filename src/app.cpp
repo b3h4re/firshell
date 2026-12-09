@@ -13,13 +13,60 @@ namespace bthistle {
 ThistleApp::ThistleApp(int& argc, char**& argv, const toml::table& config)
             : gtkApp_(Gtk::Application::create(argc, argv, "org.b3h4re.thistle")) {
 
+    applyConfig(config);
     setupWindow();
     loadCss();
-    applyConfig(config);
 }
 
-void ThistleApp::applyConfig(const toml::table&) {
-    // Configuration options will be applied here.
+void ThistleApp::applyConfig(const toml::table& cfg) {
+    providers_ = {
+        {SearchType::Google, ":g", "Google", "https://google.com/search?q="},
+        {SearchType::DuckDuckGo, ":d", "DuckDuckGo", "https://duckduckgo.com/?q="},
+        {SearchType::Bing, ":b", "Bing", "https://bing.com/search?q="},
+        {SearchType::YouTube, ":yt", "YouTube","https://youtube.com/results?search_query="},
+        {SearchType::Wikipedia, ":w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="},
+        {SearchType::ArchWiki, ":aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search="},
+        {SearchType::NixPackages, ":np", "Nix Packages", "https://search.nixos.org/packages?query="},
+        {SearchType::GitHub, ":gh", "GitHub", "https://github.com/search?q="}
+    };
+
+    const auto* entries = cfg["search"]["providers"].as_array();
+    if (!entries) {
+        return;
+    }
+
+    std::vector<SearchEngine> configured;
+    for (const auto& entry : *entries) {
+        const auto* row = entry.as_array();
+        if (!row || row->size() != 3) {
+            continue;
+        }
+
+        auto command = (*row)[0].value<std::string>();
+        auto name = (*row)[1].value<std::string>();
+        auto url = (*row)[2].value<std::string>();
+        if (!command || command->empty() || !name || name->empty() || !url || url->empty()) {
+            continue;
+        }
+
+        std::string prefix = ":" + *command;
+        if (prefix == ":u" || command->find_first_of(" \t") != std::string::npos) {
+            continue;
+        }
+
+        // A custom keyword can still use autocomplete for a known search URL.
+        auto builtin = std::find_if(providers_.begin(), providers_.end(),
+            [&](const SearchEngine& engine) { return engine.url == *url; });
+        std::optional<SearchType> type;
+        if (builtin != providers_.end()) {
+            type = builtin->type;
+        }
+        configured.push_back({type, std::move(prefix), std::move(*name), std::move(*url)});
+    }
+
+    if (!configured.empty()) {
+        providers_ = std::move(configured);
+    }
 }
 
 void ThistleApp::setupWindow() {
@@ -130,22 +177,17 @@ void ThistleApp::setupWindow() {
         }, false
     );
 
-    providers_ = {
-        {SearchType::Google, ":g", "Google", "https://google.com/search?q="},
-        {SearchType::DuckDuckGo, ":d", "DuckDuckGo", "https://duckduckgo.com/?q="},
-        {SearchType::Bing, ":b", "Bing", "https://bing.com/search?q="},
-        {SearchType::YouTube, ":yt", "YouTube","https://youtube.com/results?search_query="},
-        {SearchType::Wikipedia, ":w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="},
-        {SearchType::ArchWiki, ":aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search="},
-        {SearchType::NixPackages, ":np", "Nix Packages", "https://search.nixos.org/packages?query="},
-        {SearchType::GitHub, ":gh", "GitHub", "https://github.com/search?q="}
-    };
-
 }
 
 void ThistleApp::loadCss() {
     auto css = Gtk::CssProvider::create();
-    css-> load_from_path("style.css");
+    const auto path = Glib::build_filename(g_get_home_dir(), ".config/thistle-web-search/style.css");
+    try {
+        css->load_from_path(path);
+    } catch (const Glib::Error& error) {
+        g_warning("Could not load %s: %s", path.c_str(), error.what().c_str());
+        return;
+    }
 
     Gtk::StyleContext::add_provider_for_screen(
         Gdk::Screen::get_default(),
@@ -217,8 +259,8 @@ void ThistleApp::updateQuery() {
         }
     }
 
-    if (!applyingSuggestion_ && !query.empty()) {
-        debounceSuggestions({selected->type, query});
+    if (!applyingSuggestion_ && selected->type && !query.empty()) {
+        debounceSuggestions({*selected->type, query});
     }
     // Encode the query for use inside a URL
     gchar* encoded = g_uri_escape_string(
