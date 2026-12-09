@@ -50,8 +50,15 @@ void ThistleApp::setupWindow() {
     // Search input
     entry_.set_placeholder_text("Search or enter URL...");
 
-    entry_.signal_changed().connect(sigc::mem_fun(*this, &ThistleApp::onChangedDebouncer));
+    entry_.signal_changed().connect(sigc::mem_fun(*this, &ThistleApp::updateQuery));
     root_.pack_start(entry_, Gtk::PACK_SHRINK);
+
+    for (int i = 1; i <= 5; ++i) {
+        auto* row = Gtk::manage(new Gtk::Label("Suggestion " + std::to_string(i)));
+        row->set_xalign(0);
+        suggestions_.pack_start(*row, Gtk::PACK_SHRINK);
+    }
+    root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
 
     // Search engine buttons
     engines_.set_selection_mode(Gtk::SELECTION_NONE);
@@ -117,18 +124,14 @@ void ThistleApp::setupWindow() {
     );
 
     providers_ = {
-        {"g", "Google", "https://google.com/search?q="},
-        {"d", "DuckDuckGo", "https://duckduckgo.com/?q="},
-        {"b", "Bing", "https://bing.com/search?q="},
-        {"yt", "YouTube",
-            "https://youtube.com/results?search_query="},
-        {"w", "Wikipedia",
-            "https://en.wikipedia.org/w/index.php?search="},
-        {"aw", "ArchWiki",
-            "https://wiki.archlinux.org/index.php?search="},
-        {"np", "Nix Packages",
-            "https://search.nixos.org/packages?query="},
-        {"gh", "GitHub", "https://github.com/search?q="}
+        {":g", "Google", "https://google.com/search?q="},
+        {":d", "DuckDuckGo", "https://duckduckgo.com/?q="},
+        {":b", "Bing", "https://bing.com/search?q="},
+        {":yt", "YouTube","https://youtube.com/results?search_query="},
+        {":w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="},
+        {":aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search="},
+        {":np", "Nix Packages", "https://search.nixos.org/packages?query="},
+        {":gh", "GitHub", "https://github.com/search?q="}
     };
 
 }
@@ -167,37 +170,40 @@ void ThistleApp::run() {
 
 
     window_.show_all();
+    updateQuery();
     entry_.grab_focus();
 
     gtkApp_->run(window_);
 }
 
-void ThistleApp::onChangedDebouncer() {
-    debounce_timer.disconnect();
-    debounce_timer = Glib::signal_timeout().connect(sigc::mem_fun(*this, &ThistleApp::processQuesry), 300);
-}
-
-bool ThistleApp::processQuesry() {
-    std::string input = entry_.get_text().raw();
+void ThistleApp::updateQuery() {
+    const std::string input = entry_.get_text().raw();
     std::string query = input;
-
-    // Google is the default search engine
     const SearchEngine* selected = &providers_.front();
 
-    const auto space = input.find(' ');
-
-    if (space != std::string::npos) {
-        const auto prefix = input.substr(0, space);
+    if (input.starts_with(':')) {
+        const auto end = input.find_first_of(" \t");
+        const auto keyword = input.substr(0, end);
+        const auto start = input.find_first_not_of(" \t", end);
+        if (keyword == ":u") {
+            query = start == std::string::npos ? "" : input.substr(start);
+            suggestions_.hide();
+            engineValue_.set_text("URL");
+            queryValue_.set_text(query);
+            url_.set_text(query);
+            return;
+        }
 
         for (const auto& provider : providers_) {
-            if (provider.prefix == prefix) {
+            if (provider.prefix == keyword) {
                 selected = &provider;
-                query = input.substr(space + 1);
+                query = start == std::string::npos ? "" : input.substr(start);
                 break;
             }
         }
     }
 
+    suggestions_.set_visible(!input.empty());
     // Encode the query for use inside a URL
     gchar* encoded = g_uri_escape_string(
         query.c_str(), nullptr, FALSE
@@ -208,9 +214,6 @@ bool ThistleApp::processQuesry() {
     url_.set_text(selected->url + encoded);
 
     g_free(encoded);
-
-
-    return false;
 }
 
 

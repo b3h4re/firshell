@@ -25,6 +25,7 @@ private:
 
     sigc::connection debounce_timer;
     Gtk::Entry entry_;
+    Gtk::Box suggestions_{Gtk::ORIENTATION_VERTICAL, 4};
     Gtk::FlowBox engines_;
     Gtk::Box root_;
     Gtk::Separator separator_;
@@ -43,6 +44,7 @@ private:
 
     void onChangedDebouncer();
     bool processQuesry();
+    void updateQuery();
 
 
     void setupWindow();
