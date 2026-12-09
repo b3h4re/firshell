@@ -16,7 +16,22 @@ pkg_check_modules(
     LAYER_SHELL REQUIRED IMPORTED_TARGET gtk-layer-shell-0
 )
 
-add_executable(thistle_web src/main.cpp)
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+)
+
+file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp"
+)
+
+add_executable(thistle_web ${SOURCES} ${HEADERS})
+
+target_include_directories(thistle_web PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+
 
 target_link_libraries(thistle_web PRIVATE
     PkgConfig::GTKMM
