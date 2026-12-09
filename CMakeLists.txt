@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(PkgConfig REQUIRED)
 find_package(CURL REQUIRED)
+find_package(nlohmann_json REQUIRED)
 
 
 pkg_check_modules(
@@ -38,5 +39,6 @@ target_include_directories(thistle_web PRIVATE
 target_link_libraries(thistle_web PRIVATE
     PkgConfig::GTKMM
     PkgConfig::LAYER_SHELL
+    nlohmann_json::nlohmann_json
     CURL::libcurl
 )

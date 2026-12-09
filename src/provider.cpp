@@ -3,7 +3,7 @@
 #include <curl/easy.h>
 #include <optional>
 #include <stdexcept>
-#include <iostream>
+#include <nlohmann/json.hpp>
 
 
 
@@ -34,6 +34,7 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
     std::string response;
 
     curl_easy_setopt(curl_, CURLOPT_URL, url.data());
+    curl_easy_setopt(curl_, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(curl_, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl_, CURLOPT_WRITEFUNCTION, WriteCallback);
     curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response);
@@ -47,18 +48,37 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
 }
 
 
-std::vector<std::string> SearchProvider::fetch(const std::string& query) {
-    std::vector<std::string> res{};
+std::vector<std::string> DuckParser::parse(const std::string& response) {
+    const auto json = nlohmann::json::parse(response, nullptr, false);
+    std::vector<std::string> suggestions;
+    if (json.is_array()) {
+        for (const auto& item : json) {
+            const auto phrase = item.find("phrase");
+            if (phrase != item.end() && phrase->is_string()) {
+                suggestions.push_back(phrase->get<std::string>());
+            }
+        }
+    }
+    return suggestions;
+}
 
-    auto response = curl_.query(query);
-    if (!response.has_value()) {
-        std::cout << "curl query failed.\n";
-        return res;
+std::vector<std::string> SearchProvider::fetch(const std::string& query) {
+    if (query.empty()) {
+        return {};
     }
 
-    
+    char* encoded = curl_easy_escape(nullptr, query.c_str(), 0);
+    if (!encoded) {
+        return {};
+    }
+    const std::string url = std::string("https://duckduckgo.com/ac/?q=") + encoded;
+    curl_free(encoded);
 
-    return res;
+    const auto response = curl_.query(url);
+    if (!response) {
+        return {};
+    }
+    return DuckParser::parse(*response);
 }
 
 }

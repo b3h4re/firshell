@@ -3,10 +3,8 @@
 #include "parser/duck.hpp"
 #include <curl/curl.h>
 
-#include <memory>
 #include <string>
 #include <vector>
-#include <array>
 #include <optional>
 
 
@@ -41,9 +39,7 @@ public:
 
 
 private:
-    std::unique_ptr<DuckParser> duck_ = nullptr;
-
-    CurlProvider curl_;
+    CurlProvider curl_{};
 
 };
 
