@@ -1,7 +1,11 @@
 show_query = true
 show_search_engine = true
-show_search_suggestions = true
 show_commands = true
+
+[suggestions]
+enable = true
+suggest_commands = true
+suggest_search_options = true
 
 
 [search]

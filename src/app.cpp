@@ -21,7 +21,11 @@ ThistleApp::ThistleApp(int& argc, char**& argv, const toml::table& config)
 
 void ThistleApp::applyConfig(const toml::table& cfg) {
     showCommands_ = cfg["show_commands"].value_or(true);
-    showSearchSuggestions_ = cfg["show_search_suggestions"].value_or(true);
+    const auto suggestions = cfg["suggestions"];
+    const bool enabled = suggestions["enable"].value_or(
+        suggestions["enabled"].value_or(cfg["show_search_suggestions"].value_or(true)));
+    suggestCommands_ = enabled && suggestions["suggest_commands"].value_or(true);
+    suggestSearchOptions_ = enabled && suggestions["suggest_search_options"].value_or(true);
     showSearchEngine_ = cfg["show_search_engine"].value_or(true);
     showQuery_ = cfg["show_query"].value_or(true);
 
@@ -140,7 +144,7 @@ void ThistleApp::setupWindow() {
         row.set_single_line_mode(true);
         suggestions_.pack_start(row, Gtk::PACK_SHRINK);
     }
-    if (showSearchSuggestions_) {
+    if (suggestCommands_ || suggestSearchOptions_) {
         root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
     }
 
@@ -285,7 +289,7 @@ void ThistleApp::updateQuery() {
         const auto end = input.find_first_of(" \t");
         const auto keyword = input.substr(0, end);
         const auto start = input.find_first_not_of(" \t", end);
-        if (showSearchSuggestions_ && !applyingSuggestion_ && end == std::string::npos) {
+        if (suggestCommands_ && !applyingSuggestion_ && end == std::string::npos) {
             std::vector<std::string> commands;
             for (const auto& provider : providers_) {
                 if (provider.prefix.starts_with(keyword)) {
@@ -315,7 +319,7 @@ void ThistleApp::updateQuery() {
         }
     }
 
-    if (showSearchSuggestions_ && !applyingSuggestion_ && suggestionCount_ == 0 && !query.empty()) {
+    if (suggestSearchOptions_ && !applyingSuggestion_ && suggestionCount_ == 0 && !query.empty()) {
         debounceSuggestions({selected->type, query, selected->suggestionsUrl});
     }
     // Encode the query for use inside a URL

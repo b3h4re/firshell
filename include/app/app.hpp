@@ -34,7 +34,8 @@ private:
     int suggestionCount_ = 0;
     bool applyingSuggestion_ = false;
     bool showCommands_ = true;
-    bool showSearchSuggestions_ = true;
+    bool suggestCommands_ = true;
+    bool suggestSearchOptions_ = true;
     bool showSearchEngine_ = true;
     bool showQuery_ = true;
     Gtk::Entry entry_;
