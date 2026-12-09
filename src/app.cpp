@@ -289,11 +289,11 @@ void ThistleApp::updateQuery() {
             std::vector<std::string> commands;
             for (const auto& provider : providers_) {
                 if (provider.prefix.starts_with(keyword)) {
-                    commands.push_back(provider.prefix);
+                    commands.push_back(provider.prefix + "   - search via " + provider.name);
                 }
             }
             if (std::string_view(":u").starts_with(keyword)) {
-                commands.emplace_back(":u");
+                commands.emplace_back(":u   - launch url in default browser");
             }
             showSuggestions(commands);
         }
@@ -368,7 +368,8 @@ bool ThistleApp::navigateSuggestions(GdkEventKey* event) {
             // Search completions replace only the query after the command.
             input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.get_text().raw());
         } else {
-            input = row.get_text().raw() + " ";
+            const auto label = row.get_text().raw();
+            input = label.substr(0, label.find(' ')) + " ";
         }
     }
 
