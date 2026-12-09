@@ -5,6 +5,7 @@
 #include <gio/gio.h>
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 
@@ -284,6 +285,18 @@ void ThistleApp::updateQuery() {
         const auto end = input.find_first_of(" \t");
         const auto keyword = input.substr(0, end);
         const auto start = input.find_first_not_of(" \t", end);
+        if (showSearchSuggestions_ && !applyingSuggestion_ && end == std::string::npos) {
+            std::vector<std::string> commands;
+            for (const auto& provider : providers_) {
+                if (provider.prefix.starts_with(keyword)) {
+                    commands.push_back(provider.prefix);
+                }
+            }
+            if (std::string_view(":u").starts_with(keyword)) {
+                commands.emplace_back(":u");
+            }
+            showSuggestions(commands);
+        }
         if (keyword == ":u") {
             query = start == std::string::npos ? "" : input.substr(start);
             engineValue_.set_text("URL");
@@ -302,7 +315,7 @@ void ThistleApp::updateQuery() {
         }
     }
 
-    if (showSearchSuggestions_ && !applyingSuggestion_ && !query.empty()) {
+    if (showSearchSuggestions_ && !applyingSuggestion_ && suggestionCount_ == 0 && !query.empty()) {
         debounceSuggestions({selected->type, query, selected->suggestionsUrl});
     }
     // Encode the query for use inside a URL
@@ -319,7 +332,7 @@ void ThistleApp::updateQuery() {
 
 
 bool ThistleApp::navigateSuggestions(GdkEventKey* event) {
-    if (suggestionCount_ == 0 || !currentQuery_ ||
+    if (suggestionCount_ == 0 ||
         (event->state & gtk_accelerator_get_default_mod_mask())) {
         return false;
     }
@@ -351,8 +364,12 @@ bool ThistleApp::navigateSuggestions(GdkEventKey* event) {
     if (selectedRow_ >= 0) {
         auto& row = suggestionRows_[selectedRow_];
         row.get_style_context()->add_class("selected-suggestion");
-        // Replace the query suffix, preserving the engine keyword and its spacing.
-        input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.get_text().raw());
+        if (currentQuery_) {
+            // Search completions replace only the query after the command.
+            input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.get_text().raw());
+        } else {
+            input = row.get_text().raw() + " ";
+        }
     }
 
     applyingSuggestion_ = true;
