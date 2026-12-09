@@ -2,6 +2,8 @@
 
 > ** AI Disclosure ** - Ai has been used for writing code but is not responsible for design decisions.
 
+https://github.com/user-attachments/assets/37508b32-3550-4f75-aeee-1800e9b6ba62
+
 A keyboard-driven web search launcher for Wayland. Run `fir`, type a query, and press **Enter** to open it in your browser. Requires a compositor with layer-shell support.
 
 | Input | Action |
