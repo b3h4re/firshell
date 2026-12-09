@@ -66,6 +66,7 @@ void ThistleApp::setupWindow() {
 
     for (auto& row : suggestionRows_) {
         row.set_xalign(0);
+        row.set_single_line_mode(true);
         suggestions_.pack_start(row, Gtk::PACK_SHRINK);
     }
     root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
@@ -184,9 +185,8 @@ void ThistleApp::updateQuery() {
     if (!applyingSuggestion_) {
         debounceTimer_.disconnect();
         currentQuery_.reset();
-        suggestions_.hide();
+        showSuggestions({});
         typedInput_ = input;
-        selectedRow_ = -1;
     }
     std::string query = input;
     const SearchEngine* selected = &providers_.front();
@@ -229,14 +229,14 @@ void ThistleApp::updateQuery() {
 
 
 bool ThistleApp::navigateSuggestions(GdkEventKey* event) {
-    if (!suggestions_.get_visible() || !currentQuery_ ||
+    if (suggestionCount_ == 0 || !currentQuery_ ||
         (event->state & gtk_accelerator_get_default_mod_mask())) {
         return false;
     }
 
     if (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter) {
         if (selectedRow_ >= 0) {
-            suggestions_.hide();
+            showSuggestions({});
         }
         return false;
     }
@@ -308,14 +308,11 @@ void ThistleApp::debounceSuggestions(SearchQuery query) {
 void ThistleApp::showSuggestions(const std::vector<std::string>& results) {
     const auto count = std::min(results.size(), suggestionRows_.size());
     suggestionCount_ = static_cast<int>(count);
+    selectedRow_ = -1;
     for (std::size_t i = 0; i < suggestionRows_.size(); ++i) {
         suggestionRows_[i].get_style_context()->remove_class("selected-suggestion");
-        if (i < count) {
-            suggestionRows_[i].set_text(results[i]);
-        }
-        suggestionRows_[i].set_visible(i < count);
+        suggestionRows_[i].set_text(i < count ? results[i] : "");
     }
-    suggestions_.set_visible(count > 0);
 }
 
 }
