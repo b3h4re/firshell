@@ -1,60 +1,70 @@
 * {
-    font-family: "Monaco Nerd Font", monospace;
-    font-size: 13px;
+    font-family: monospace;
+    font-size: 11pt;
 }
 
 window {
-    background-color: #191724;
-    color: #e0def4;
-    border: 2px solid #c4a7e7;
+    background-color: rgba(34, 38, 40, 0.75);
+    color: #d8d8d8;
+    border: 1px solid #69636a;
     border-radius: 12px;
 }
 
 entry {
-    background: #1f1d2e;
-    color: #e0def4;
-    caret-color: #ebbcba;
-    padding: 12px;
-    border: 1px solid #403d52;
-    border-radius: 8px;
+    background: transparent;
+    color: #d8d8d8;
+    caret-color: #e5a5ae;
+    min-height: 25px;
+    padding: 4px 10px;
+    border: 0;
+    border-bottom: 1px solid #69636a;
+    border-radius: 0;
     box-shadow: none;
 }
 
+entry placeholder {
+    color: #929296;
+}
+
+entry selection {
+    background-color: #383137;
+    color: #f2d4d7;
+}
+
 button {
-    background: #26233a;
-    color: #e0def4;
-    border: 1px solid #403d52;
-    border-radius: 20px;
-    padding: 6px 12px;
+    background: transparent;
+    color: #d8d8d8;
+    border: 1px solid #69636a;
+    border-radius: 5px;
+    padding: 3px 8px;
     box-shadow: none;
     text-shadow: none;
 }
 
-button:hover {
-    background: #403d52;
-    color: #ebbcba;
-    border-color: #c4a7e7;
+button:hover,
+.selected-suggestion {
+    background-color: #383137;
+    color: #f2d4d7;
+    border-radius: 5px;
 }
 
 button:active {
-    background: #c4a7e7;
-    color: #191724;
+    background-color: #383137;
+    color: #ffbdc6;
+    border-color: #e5a5ae;
+}
+
+.suggestion-row {
+    min-height: 25px;
+    padding: 0 10px;
 }
 
 separator {
-    background-color: #403d52;
+    background: #69636a;
     min-height: 1px;
 }
 
 .url-preview {
-    background-color: #26233a;
-    color: #9ccfd8;
-    padding: 10px;
-    border-radius: 6px;
-}
-
-.selected-suggestion {
-    background-color: #403d52;
-    color: #ebbcba;
-    border-radius: 4px;
+    color: #e5a5ae;
+    padding: 4px 10px;
 }

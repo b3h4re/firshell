@@ -142,6 +142,7 @@ void ThistleApp::setupWindow() {
 
     for (auto& row : suggestionRows_) {
         row.set_xalign(0);
+        row.get_style_context()->add_class("suggestion-row");
         row.set_single_line_mode(true);
         suggestions_.pack_start(row, Gtk::PACK_SHRINK);
     }
