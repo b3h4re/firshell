@@ -1,6 +1,8 @@
 #pragma once
 
 #include "provider.hpp"
+#include <array>
+#include <memory>
 #include <gtkmm.h>
 #include <gtk-layer-shell.h>
 #include <gtkmm/application.h>
@@ -23,7 +25,9 @@ private:
     Glib::RefPtr<Gtk::Application> gtkApp_;
     Gtk::Window window_;
 
-    sigc::connection debounce_timer;
+    sigc::connection debounceTimer_;
+    std::shared_ptr<SearchQuery> currentQuery_;
+    std::array<Gtk::Label, 5> suggestionRows_;
     Gtk::Entry entry_;
     Gtk::Box suggestions_{Gtk::ORIENTATION_VERTICAL, 4};
     Gtk::FlowBox engines_;
@@ -36,14 +40,12 @@ private:
     Gtk::Label queryLabel_{"Query"};
     Gtk::Label queryValue_{""};
 
-    bthistle::SearchProvider provider_{};
-
 
     std::vector<SearchEngine> providers_;
 
 
-    void onChangedDebouncer();
-    bool processQuesry();
+    void debounceSuggestions(SearchQuery query);
+    void showSuggestions(const std::vector<std::string>& results);
     void updateQuery();
 
 

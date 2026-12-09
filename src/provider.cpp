@@ -40,6 +40,8 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
 
     curl_easy_setopt(curl_, CURLOPT_URL, url.data());
     curl_easy_setopt(curl_, CURLOPT_USERAGENT, "thistle-web-search");
+    curl_easy_setopt(curl_, CURLOPT_TIMEOUT_MS, 5000L);
+    curl_easy_setopt(curl_, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl_, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(curl_, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl_, CURLOPT_WRITEFUNCTION, WriteCallback);

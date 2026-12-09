@@ -2,7 +2,8 @@
 #include <gtkmm/box.h>
 #include <stdexcept>
 
-#include <iostream>
+#include <gio/gio.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -62,10 +63,9 @@ void ThistleApp::setupWindow() {
     entry_.signal_changed().connect(sigc::mem_fun(*this, &ThistleApp::updateQuery));
     root_.pack_start(entry_, Gtk::PACK_SHRINK);
 
-    for (int i = 1; i <= 5; ++i) {
-        auto* row = Gtk::manage(new Gtk::Label("Suggestion " + std::to_string(i)));
-        row->set_xalign(0);
-        suggestions_.pack_start(*row, Gtk::PACK_SHRINK);
+    for (auto& row : suggestionRows_) {
+        row.set_xalign(0);
+        suggestions_.pack_start(row, Gtk::PACK_SHRINK);
     }
     root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
 
@@ -124,14 +124,14 @@ void ThistleApp::setupWindow() {
     );
 
     providers_ = {
-        {":g", "Google", "https://google.com/search?q="},
-        {":d", "DuckDuckGo", "https://duckduckgo.com/?q="},
-        {":b", "Bing", "https://bing.com/search?q="},
-        {":yt", "YouTube","https://youtube.com/results?search_query="},
-        {":w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="},
-        {":aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search="},
-        {":np", "Nix Packages", "https://search.nixos.org/packages?query="},
-        {":gh", "GitHub", "https://github.com/search?q="}
+        {SearchType::Google, ":g", "Google", "https://google.com/search?q="},
+        {SearchType::DuckDuckGo, ":d", "DuckDuckGo", "https://duckduckgo.com/?q="},
+        {SearchType::Bing, ":b", "Bing", "https://bing.com/search?q="},
+        {SearchType::YouTube, ":yt", "YouTube","https://youtube.com/results?search_query="},
+        {SearchType::Wikipedia, ":w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="},
+        {SearchType::ArchWiki, ":aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search="},
+        {SearchType::NixPackages, ":np", "Nix Packages", "https://search.nixos.org/packages?query="},
+        {SearchType::GitHub, ":gh", "GitHub", "https://github.com/search?q="}
     };
 
 }
@@ -174,9 +174,14 @@ void ThistleApp::run() {
     entry_.grab_focus();
 
     gtkApp_->run(window_);
+    debounceTimer_.disconnect();
+    currentQuery_.reset();
 }
 
 void ThistleApp::updateQuery() {
+    debounceTimer_.disconnect();
+    currentQuery_.reset();
+    suggestions_.hide();
     const std::string input = entry_.get_text().raw();
     std::string query = input;
     const SearchEngine* selected = &providers_.front();
@@ -187,7 +192,6 @@ void ThistleApp::updateQuery() {
         const auto start = input.find_first_not_of(" \t", end);
         if (keyword == ":u") {
             query = start == std::string::npos ? "" : input.substr(start);
-            suggestions_.hide();
             engineValue_.set_text("URL");
             queryValue_.set_text(query);
             url_.set_text(query);
@@ -203,7 +207,9 @@ void ThistleApp::updateQuery() {
         }
     }
 
-    suggestions_.set_visible(!input.empty());
+    if (!query.empty()) {
+        debounceSuggestions({selected->type, query});
+    }
     // Encode the query for use inside a URL
     gchar* encoded = g_uri_escape_string(
         query.c_str(), nullptr, FALSE
@@ -216,5 +222,49 @@ void ThistleApp::updateQuery() {
     g_free(encoded);
 }
 
+
+void ThistleApp::debounceSuggestions(SearchQuery query) {
+    currentQuery_ = std::make_shared<SearchQuery>(std::move(query));
+    debounceTimer_ = Glib::signal_timeout().connect([this]() {
+        struct Request {
+            ThistleApp* app;
+            std::weak_ptr<SearchQuery> current;
+            SearchQuery query;
+            std::vector<std::string> results;
+        };
+
+        // GTask runs the fetch on a worker and dispatches completion on the GTK thread.
+        auto* task = g_task_new(nullptr, nullptr, [](GObject*, GAsyncResult* result, gpointer) {
+            auto* request = static_cast<Request*>(g_task_get_task_data(G_TASK(result)));
+            if (!request->current.expired()) {
+                request->app->showSuggestions(request->results);
+            }
+        }, nullptr);
+        g_task_set_task_data(task, new Request{this, currentQuery_, *currentQuery_, {}},
+            [](gpointer data) { delete static_cast<Request*>(data); });
+        g_task_run_in_thread(task, [](GTask* task, gpointer, gpointer data, GCancellable*) {
+            auto* request = static_cast<Request*>(data);
+            try {
+                request->results = SearchProvider{}.fetch(request->query);
+            } catch (const std::exception& error) {
+                g_warning("Suggestion request failed: %s", error.what());
+            }
+            g_task_return_boolean(task, TRUE);
+        });
+        g_object_unref(task);
+        return false;
+    }, 300);
+}
+
+void ThistleApp::showSuggestions(const std::vector<std::string>& results) {
+    const auto count = std::min(results.size(), suggestionRows_.size());
+    for (std::size_t i = 0; i < suggestionRows_.size(); ++i) {
+        if (i < count) {
+            suggestionRows_[i].set_text(results[i]);
+        }
+        suggestionRows_[i].set_visible(i < count);
+    }
+    suggestions_.set_visible(count > 0);
+}
 
 }

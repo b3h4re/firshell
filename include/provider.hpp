@@ -20,6 +20,7 @@ struct SearchQuery {
 };
 
 struct SearchEngine {
+    SearchType type;
     std::string prefix;
     std::string name;
     std::string url;
