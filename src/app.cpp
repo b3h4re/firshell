@@ -20,6 +20,7 @@ ThistleApp::ThistleApp(int& argc, char**& argv, const toml::table& config)
 }
 
 void ThistleApp::applyConfig(const toml::table& cfg) {
+    openIn_ = cfg["search"]["open_in"].value_or(std::string("default"));
     showCommands_ = cfg["show_commands"].value_or(true);
     const auto suggestions = cfg["suggestions"];
     const bool enabled = suggestions["enable"].value_or(
@@ -266,12 +267,24 @@ void ThistleApp::executeQuery() {
     }
 
     GError* error = nullptr;
-    if (!g_app_info_launch_default_for_uri(url.c_str(), nullptr, &error)) {
+    if (openIn_.empty() || openIn_ == "default") {
+        g_app_info_launch_default_for_uri(url.c_str(), nullptr, &error);
+    } else {
+        const auto flags = static_cast<GSubprocessFlags>(
+            G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
+        auto* process = g_subprocess_new(flags, &error,
+                                         openIn_.c_str(), url.c_str(), nullptr);
+        if (process) {
+            g_object_unref(process);
+        }
+    }
+    if (error) {
         g_warning("Could not open URL: %s", error->message);
         g_error_free(error);
         return;
     }
-    window_.close();
+    window_.hide();
+    gtkApp_->quit();
 }
 
 void ThistleApp::updateQuery() {
@@ -297,7 +310,8 @@ void ThistleApp::updateQuery() {
                 }
             }
             if (std::string_view(":u").starts_with(keyword)) {
-                commands.emplace_back(":u   - launch url in default browser");
+                commands.push_back(":u   - launch url in " +
+                    (openIn_.empty() || openIn_ == "default" ? std::string("default browser") : openIn_));
             }
             showSuggestions(commands);
         }

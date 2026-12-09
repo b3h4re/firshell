@@ -19,3 +19,6 @@ providers = [
     ["aw",     "ArchWiki",    "https://wiki.archlinux.org/index.php?search="],
     ["gh",     "GitHub",      "https://github.com/search?q="]
 ]
+
+# Use "default" to launch via default browser or path/to/executable to open with
+open_in = "default"

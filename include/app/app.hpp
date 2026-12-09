@@ -51,6 +51,7 @@ private:
     Gtk::Label queryValue_{""};
 
 
+    std::string openIn_;
     std::vector<SearchEngine> providers_;
 
 
