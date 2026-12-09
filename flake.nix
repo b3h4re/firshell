@@ -1,30 +1,25 @@
 {
-  description = "Native Wayland web search launcher";
+  description = "FirShell Wayland web search launcher";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs = { self, nixpkgs }: let
-    system = "x86_64-linux";
-    pkgs = import nixpkgs { inherit system; };
+    forLinux = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
   in {
-    devShells.${system}.default = pkgs.mkShell {
-      nativeBuildInputs = with pkgs; [
-        gcc
-        cmake
-        ninja
-        pkg-config
-        clang-tools
-        gdb
-      ];
+    packages = forLinux (system: let
+      firshell = nixpkgs.legacyPackages.${system}.callPackage ./package.nix {};
+    in {
+      inherit firshell;
+      default = firshell;
+    });
 
-      buildInputs = with pkgs; [
-        gtk3
-        gtkmm3
-        gtk-layer-shell
-        curl
-        nlohmann_json
-        tomlplusplus
-      ];
-    };
+    devShells = forLinux (system: let
+      pkgs = nixpkgs.legacyPackages.${system};
+    in {
+      default = pkgs.mkShell {
+        inputsFrom = [ self.packages.${system}.firshell ];
+        packages = [ pkgs.gcc pkgs.clang-tools pkgs.gdb ];
+      };
+    });
   };
 }

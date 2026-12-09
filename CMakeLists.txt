@@ -44,3 +44,7 @@ target_link_libraries(fir PRIVATE
     nlohmann_json::nlohmann_json
     CURL::libcurl
 )
+
+include(GNUInstallDirs)
+install(TARGETS fir RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES default.toml style.css DESTINATION ${CMAKE_INSTALL_DATADIR}/firshell)
