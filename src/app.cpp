@@ -142,14 +142,11 @@ void FirShellApp::setupWindow() {
     entry_.signal_key_press_event().connect(sigc::mem_fun(*this, &FirShellApp::navigateSuggestions), false);
     root_.pack_start(entry_, Gtk::PACK_SHRINK);
 
-    for (auto& row : suggestionRows_) {
-        row.set_xalign(0);
-        row.get_style_context()->add_class("suggestion-row");
-        row.set_single_line_mode(true);
-        suggestions_.pack_start(row, Gtk::PACK_SHRINK);
-    }
     if (suggestCommands_ || suggestSearchOptions_) {
-        root_.pack_end(suggestions_, Gtk::PACK_SHRINK);
+        suggestionScroll_.set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+        suggestionScroll_.set_min_content_height(145);
+        suggestionScroll_.add(suggestions_);
+        root_.pack_end(suggestionScroll_, Gtk::PACK_SHRINK);
     }
 
     // Separator
@@ -336,7 +333,7 @@ void FirShellApp::updateQuery() {
         }
     }
 
-    if (suggestSearchOptions_ && !applyingSuggestion_ && suggestionCount_ == 0 && !query.empty()) {
+    if (suggestSearchOptions_ && !applyingSuggestion_ && suggestionRows_.empty() && !query.empty()) {
         debounceSuggestions({selected->type, query, selected->suggestionsUrl});
     }
     // Encode the query for use inside a URL
@@ -353,7 +350,7 @@ void FirShellApp::updateQuery() {
 
 
 bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
-    if (suggestionCount_ == 0 ||
+    if (suggestionRows_.empty() ||
         (event->state & gtk_accelerator_get_default_mod_mask())) {
         return false;
     }
@@ -372,18 +369,20 @@ bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
     }
 
     if (selectedRow_ >= 0) {
-        suggestionRows_[selectedRow_].get_style_context()->remove_class("selected-suggestion");
+        suggestionRows_[selectedRow_]->get_style_context()->remove_class("selected-suggestion");
     }
     selectedRow_ += down ? 1 : -1;
-    if (selectedRow_ >= suggestionCount_) {
+    if (selectedRow_ >= static_cast<int>(suggestionRows_.size())) {
         selectedRow_ = -1;
     } else if (selectedRow_ < -1) {
-        selectedRow_ = suggestionCount_ - 1;
+        selectedRow_ = static_cast<int>(suggestionRows_.size()) - 1;
     }
 
     std::string input = typedInput_;
     if (selectedRow_ >= 0) {
-        auto& row = suggestionRows_[selectedRow_];
+        auto& row = *suggestionRows_[selectedRow_];
+        const auto bounds = row.get_allocation();
+        suggestionScroll_.get_vadjustment()->clamp_page(bounds.get_y(), bounds.get_y() + bounds.get_height());
         row.get_style_context()->add_class("selected-suggestion");
         if (currentQuery_) {
             // Search completions replace only the query after the command.
@@ -435,13 +434,22 @@ void FirShellApp::debounceSuggestions(SearchQuery query) {
 }
 
 void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
-    const auto count = std::min(results.size(), suggestionRows_.size());
-    suggestionCount_ = static_cast<int>(count);
     selectedRow_ = -1;
-    for (std::size_t i = 0; i < suggestionRows_.size(); ++i) {
-        suggestionRows_[i].get_style_context()->remove_class("selected-suggestion");
-        suggestionRows_[i].set_text(i < count ? results[i] : "");
+    for (auto* row : suggestionRows_) {
+        suggestions_.remove(*row);
     }
+    suggestionRows_.clear();
+    for (const auto& result : results) {
+        auto* row = Gtk::manage(new Gtk::Label(result));
+        row->set_xalign(0);
+        row->set_single_line_mode(true);
+        row->set_ellipsize(Pango::ELLIPSIZE_END);
+        row->get_style_context()->add_class("suggestion-row");
+        suggestions_.pack_start(*row, Gtk::PACK_SHRINK);
+        suggestionRows_.push_back(row);
+        row->show();
+    }
+    suggestionScroll_.get_vadjustment()->set_value(0);
 }
 
 }
