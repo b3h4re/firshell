@@ -1,3 +1,9 @@
+show_query = true
+show_search_engine = true
+show_search_suggestions = true
+show_commands = true
+
+
 [search]
 providers = [
     # command  display name    search URL                                       optional OpenSearch suggestions URL

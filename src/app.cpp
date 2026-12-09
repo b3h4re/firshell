@@ -19,6 +19,11 @@ ThistleApp::ThistleApp(int& argc, char**& argv, const toml::table& config)
 }
 
 void ThistleApp::applyConfig(const toml::table& cfg) {
+    showCommands_ = cfg["show_commands"].value_or(true);
+    showSearchSuggestions_ = cfg["show_search_suggestions"].value_or(true);
+    showSearchEngine_ = cfg["show_search_engine"].value_or(true);
+    showQuery_ = cfg["show_query"].value_or(true);
+
     providers_ = {
         {SearchType::OpenSearch, ":g", "Google", "https://google.com/search?q=", "https://suggestqueries.google.com/complete/search?client=firefox&q="},
         {SearchType::DuckDuckGo, ":d", "DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com/ac/?q="},
@@ -117,7 +122,9 @@ void ThistleApp::setupWindow() {
     engines_.set_max_children_per_line(8);
     engines_.set_homogeneous(false);
 
-    root_.pack_start(engines_, Gtk::PACK_SHRINK);
+    if (showCommands_) {
+        root_.pack_start(engines_, Gtk::PACK_SHRINK);
+    }
 
     // Search input
     entry_.set_placeholder_text("Search or enter URL...");
@@ -132,7 +139,9 @@ void ThistleApp::setupWindow() {
         row.set_single_line_mode(true);
         suggestions_.pack_start(row, Gtk::PACK_SHRINK);
     }
-    root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
+    if (showSearchSuggestions_) {
+        root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
+    }
 
     // Separator
     separator_ = Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL);
@@ -153,12 +162,18 @@ void ThistleApp::setupWindow() {
     engineValue_.set_hexpand(true);
     queryValue_.set_hexpand(true);
 
-    info_.attach(engineLabel_, 0, 0, 1, 1);
-    info_.attach(engineValue_, 1, 0, 1, 1);
-    info_.attach(queryLabel_, 0, 1, 1, 1);
-    info_.attach(queryValue_, 1, 1, 1, 1);
+    if (showSearchEngine_) {
+        info_.attach(engineLabel_, 0, 0, 1, 1);
+        info_.attach(engineValue_, 1, 0, 1, 1);
+    }
+    if (showQuery_) {
+        info_.attach(queryLabel_, 0, 1, 1, 1);
+        info_.attach(queryValue_, 1, 1, 1, 1);
+    }
 
-    root_.pack_start(info_, Gtk::PACK_SHRINK);
+    if (showSearchEngine_ || showQuery_) {
+        root_.pack_start(info_, Gtk::PACK_SHRINK);
+    }
 
     // Generated URL
     url_.set_xalign(0);
@@ -287,7 +302,7 @@ void ThistleApp::updateQuery() {
         }
     }
 
-    if (!applyingSuggestion_ && !query.empty()) {
+    if (showSearchSuggestions_ && !applyingSuggestion_ && !query.empty()) {
         debounceSuggestions({selected->type, query, selected->suggestionsUrl});
     }
     // Encode the query for use inside a URL

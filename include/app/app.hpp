@@ -33,6 +33,10 @@ private:
     int selectedRow_ = -1;
     int suggestionCount_ = 0;
     bool applyingSuggestion_ = false;
+    bool showCommands_ = true;
+    bool showSearchSuggestions_ = true;
+    bool showSearchEngine_ = true;
+    bool showQuery_ = true;
     Gtk::Entry entry_;
     Gtk::Box suggestions_{Gtk::ORIENTATION_VERTICAL, 4};
     Gtk::FlowBox engines_;
