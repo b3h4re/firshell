@@ -3,7 +3,7 @@
 
 int main(int argc, char** argv) {
 
-    bgtk::ThistleApp app(argc, argv);
+    bthistle::ThistleApp app(argc, argv);
 
 
     app.run();

@@ -1,5 +1,11 @@
+* {
+    font-family: "Monaco Nerd Font", monospace;
+    font-size: 13px;
+}
+
 window {
     background-color: #191724;
+    color: #e0def4;
     border: 2px solid #c4a7e7;
     border-radius: 12px;
 }
@@ -8,17 +14,41 @@ entry {
     background: #1f1d2e;
     color: #e0def4;
     caret-color: #ebbcba;
-
-    font-family: "Monaco Nerd Font";
-    font-size: 15px;
-
     padding: 12px;
-    border: none;
-    border-radius: 6px;
+    border: 1px solid #403d52;
+    border-radius: 8px;
     box-shadow: none;
 }
 
-entry selection {
-    background-color: #c4a7e7;
+button {
+    background: #26233a;
+    color: #e0def4;
+    border: 1px solid #403d52;
+    border-radius: 20px;
+    padding: 6px 12px;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+button:hover {
+    background: #403d52;
+    color: #ebbcba;
+    border-color: #c4a7e7;
+}
+
+button:active {
+    background: #c4a7e7;
     color: #191724;
+}
+
+separator {
+    background-color: #403d52;
+    min-height: 1px;
+}
+
+.url-preview {
+    background-color: #26233a;
+    color: #9ccfd8;
+    padding: 10px;
+    border-radius: 6px;
 }

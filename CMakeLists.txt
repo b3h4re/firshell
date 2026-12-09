@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(PkgConfig REQUIRED)
+find_package(CURL REQUIRED)
+
 
 pkg_check_modules(
     GTKMM REQUIRED IMPORTED_TARGET gtkmm-3.0
@@ -36,4 +38,5 @@ target_include_directories(thistle_web PRIVATE
 target_link_libraries(thistle_web PRIVATE
     PkgConfig::GTKMM
     PkgConfig::LAYER_SHELL
+    CURL::libcurl
 )

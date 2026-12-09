@@ -1,10 +1,13 @@
 #include "app/app.hpp"
+#include <gtkmm/box.h>
 #include <stdexcept>
 
 #include <iostream>
+#include <string>
+#include <vector>
 
 
-namespace bgtk {
+namespace bthistle {
 
 ThistleApp::ThistleApp(int& argc, char**& argv) 
             : gtkApp_(Gtk::Application::create(argc, argv, "org.b3h4re.thistle")) {
@@ -35,17 +38,70 @@ void ThistleApp::setupWindow() {
         GTK_LAYER_SHELL_KEYBOARD_MODE_EXCLUSIVE
     );
 
-    window_.set_default_size(600, 60);
+    window_.set_default_size(620, 280);
+    window_.set_size_request(620, 200);
     window_.set_decorated(false);
-    window_.set_border_width(12);
+    window_.set_border_width(16);
 
+    // Main vertical container
+    root_ = Gtk::Box(Gtk::ORIENTATION_VERTICAL, 12);
+    window_.add(root_);
+
+    // Search input
     entry_.set_placeholder_text("Search or enter URL...");
-    window_.add(entry_);
 
-    // Enter
-    entry_.signal_activate().connect([&]() {
-        std::cout << entry_.get_text() << std::endl;
-        window_.hide();
+    entry_.signal_changed().connect(sigc::mem_fun(*this, &ThistleApp::onChangedDebouncer));
+    root_.pack_start(entry_, Gtk::PACK_SHRINK);
+
+    // Search engine buttons
+    engines_.set_selection_mode(Gtk::SELECTION_NONE);
+    engines_.set_column_spacing(6);
+    engines_.set_row_spacing(6);
+    engines_.set_max_children_per_line(8);
+    engines_.set_homogeneous(false);
+
+    root_.pack_start(engines_, Gtk::PACK_SHRINK);
+
+    // Separator
+    separator_ = Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL);
+    root_.pack_start(separator_, Gtk::PACK_SHRINK);
+
+    // Information grid
+    info_.set_row_spacing(8);
+    info_.set_column_spacing(16);
+
+    
+
+    engineLabel_.set_xalign(0);
+    queryLabel_.set_xalign(0);
+
+    engineValue_.set_xalign(1);
+    queryValue_.set_xalign(1);
+
+    engineValue_.set_hexpand(true);
+    queryValue_.set_hexpand(true);
+
+    info_.attach(engineLabel_, 0, 0, 1, 1);
+    info_.attach(engineValue_, 1, 0, 1, 1);
+    info_.attach(queryLabel_, 0, 1, 1, 1);
+    info_.attach(queryValue_, 1, 1, 1, 1);
+
+    root_.pack_start(info_, Gtk::PACK_SHRINK);
+
+    // Generated URL
+    url_.set_xalign(0);
+    url_.set_line_wrap(true);
+    url_.set_selectable(true);
+    url_.get_style_context()->add_class("url-preview");
+
+    root_.pack_start(url_, Gtk::PACK_SHRINK);
+
+    // Action button
+    Gtk::Button copyButton("Copy generated URL");
+    root_.pack_start(copyButton, Gtk::PACK_SHRINK);
+
+    copyButton.signal_clicked().connect([&]() {
+        Gtk::Clipboard::get()->set_text(url_.get_text());
     });
 
     // Escape
@@ -59,6 +115,22 @@ void ThistleApp::setupWindow() {
             return false;
         }, false
     );
+
+    providers_ = {
+        {"g", "Google", "https://google.com/search?q="},
+        {"d", "DuckDuckGo", "https://duckduckgo.com/?q="},
+        {"b", "Bing", "https://bing.com/search?q="},
+        {"yt", "YouTube",
+            "https://youtube.com/results?search_query="},
+        {"w", "Wikipedia",
+            "https://en.wikipedia.org/w/index.php?search="},
+        {"aw", "ArchWiki",
+            "https://wiki.archlinux.org/index.php?search="},
+        {"np", "Nix Packages",
+            "https://search.nixos.org/packages?query="},
+        {"gh", "GitHub", "https://github.com/search?q="}
+    };
+
 }
 
 void ThistleApp::loadCss() {
@@ -74,10 +146,71 @@ void ThistleApp::loadCss() {
 
 
 void ThistleApp::run() {
+
+    for (const auto& provider : providers_) {
+        auto* button = Gtk::manage(
+            new Gtk::Button(
+                provider.prefix + " · " + provider.name
+            )
+        );
+
+        engines_.insert(*button, -1);
+
+        button->signal_clicked().connect(
+            [&, prefix = provider.prefix]() {
+                entry_.set_text(prefix + " ");
+                entry_.grab_focus();
+                entry_.set_position(-1);
+            }
+        );
+    }
+
+
     window_.show_all();
     entry_.grab_focus();
 
     gtkApp_->run(window_);
+}
+
+void ThistleApp::onChangedDebouncer() {
+    debounce_timer.disconnect();
+    debounce_timer = Glib::signal_timeout().connect(sigc::mem_fun(*this, &ThistleApp::processQuesry), 300);
+}
+
+bool ThistleApp::processQuesry() {
+    std::string input = entry_.get_text().raw();
+    std::string query = input;
+
+    // Google is the default search engine
+    const SearchEngine* selected = &providers_.front();
+
+    const auto space = input.find(' ');
+
+    if (space != std::string::npos) {
+        const auto prefix = input.substr(0, space);
+
+        for (const auto& provider : providers_) {
+            if (provider.prefix == prefix) {
+                selected = &provider;
+                query = input.substr(space + 1);
+                break;
+            }
+        }
+    }
+
+    // Encode the query for use inside a URL
+    gchar* encoded = g_uri_escape_string(
+        query.c_str(), nullptr, FALSE
+    );
+
+    engineValue_.set_text(selected->name);
+    queryValue_.set_text(query);
+    url_.set_text(selected->url + encoded);
+
+    g_free(encoded);
+
+
+    return false;
 }
 
 
