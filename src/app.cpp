@@ -149,7 +149,7 @@ void FirShellApp::setupWindow() {
         suggestions_.pack_start(row, Gtk::PACK_SHRINK);
     }
     if (suggestCommands_ || suggestSearchOptions_) {
-        root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
+        root_.pack_end(suggestions_, Gtk::PACK_SHRINK);
     }
 
     // Separator
