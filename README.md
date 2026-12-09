@@ -1,6 +1,6 @@
 # FirShell
 
-** AI Disclosure ** - Ai has been used for writing code but is not responsible for design decisions.
+> ** AI Disclosure ** - Ai has been used for writing code but is not responsible for design decisions.
 
 A keyboard-driven web search launcher for Wayland. Run `fir`, type a query, and press **Enter** to open it in your browser. Requires a compositor with layer-shell support.
 
