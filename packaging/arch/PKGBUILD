@@ -1,0 +1,28 @@
+pkgname=firshell-git
+pkgver=r26.b552d73
+pkgrel=1
+pkgdesc='Wayland web search launcher'
+arch=('x86_64')
+url='https://github.com/b3h4re/firshell'
+license=('GPL-3.0-or-later')
+depends=('curl' 'glib2' 'gtk3' 'gtk-layer-shell' 'gtkmm3' 'tomlplusplus')
+makedepends=('cmake' 'git' 'ninja' 'nlohmann-json')
+provides=('firshell')
+conflicts=('firshell')
+source=("git+${url}.git")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "$srcdir/firshell"
+    printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+    cmake -S "$srcdir/firshell" -B "$srcdir/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr
+    cmake --build "$srcdir/build"
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+}

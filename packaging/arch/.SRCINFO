@@ -1,0 +1,23 @@
+pkgbase = firshell-git
+	pkgdesc = Wayland web search launcher
+	pkgver = r26.b552d73
+	pkgrel = 1
+	url = https://github.com/b3h4re/firshell
+	arch = x86_64
+	license = GPL-3.0-or-later
+	makedepends = cmake
+	makedepends = git
+	makedepends = ninja
+	makedepends = nlohmann-json
+	depends = curl
+	depends = glib2
+	depends = gtk3
+	depends = gtk-layer-shell
+	depends = gtkmm3
+	depends = tomlplusplus
+	provides = firshell
+	conflicts = firshell
+	source = git+https://github.com/b3h4re/firshell.git
+	sha256sums = SKIP
+
+pkgname = firshell-git
