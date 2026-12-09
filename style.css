@@ -1,0 +1,24 @@
+window {
+    background-color: #191724;
+    border: 2px solid #c4a7e7;
+    border-radius: 12px;
+}
+
+entry {
+    background: #1f1d2e;
+    color: #e0def4;
+    caret-color: #ebbcba;
+
+    font-family: "Monaco Nerd Font";
+    font-size: 15px;
+
+    padding: 12px;
+    border: none;
+    border-radius: 6px;
+    box-shadow: none;
+}
+
+entry selection {
+    background-color: #c4a7e7;
+    color: #191724;
+}
