@@ -61,6 +61,7 @@ void ThistleApp::setupWindow() {
     entry_.set_placeholder_text("Search or enter URL...");
 
     entry_.signal_changed().connect(sigc::mem_fun(*this, &ThistleApp::updateQuery));
+    entry_.signal_key_press_event().connect(sigc::mem_fun(*this, &ThistleApp::navigateSuggestions), false);
     root_.pack_start(entry_, Gtk::PACK_SHRINK);
 
     for (auto& row : suggestionRows_) {
@@ -179,10 +180,14 @@ void ThistleApp::run() {
 }
 
 void ThistleApp::updateQuery() {
-    debounceTimer_.disconnect();
-    currentQuery_.reset();
-    suggestions_.hide();
     const std::string input = entry_.get_text().raw();
+    if (!applyingSuggestion_) {
+        debounceTimer_.disconnect();
+        currentQuery_.reset();
+        suggestions_.hide();
+        typedInput_ = input;
+        selectedRow_ = -1;
+    }
     std::string query = input;
     const SearchEngine* selected = &providers_.front();
 
@@ -207,7 +212,7 @@ void ThistleApp::updateQuery() {
         }
     }
 
-    if (!query.empty()) {
+    if (!applyingSuggestion_ && !query.empty()) {
         debounceSuggestions({selected->type, query});
     }
     // Encode the query for use inside a URL
@@ -222,6 +227,50 @@ void ThistleApp::updateQuery() {
     g_free(encoded);
 }
 
+
+bool ThistleApp::navigateSuggestions(GdkEventKey* event) {
+    if (!suggestions_.get_visible() || !currentQuery_ ||
+        (event->state & gtk_accelerator_get_default_mod_mask())) {
+        return false;
+    }
+
+    if (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter) {
+        if (selectedRow_ >= 0) {
+            suggestions_.hide();
+        }
+        return false;
+    }
+
+    const bool down = event->keyval == GDK_KEY_Down || event->keyval == GDK_KEY_KP_Down;
+    const bool up = event->keyval == GDK_KEY_Up || event->keyval == GDK_KEY_KP_Up;
+    if (!down && !up) {
+        return false;
+    }
+
+    if (selectedRow_ >= 0) {
+        suggestionRows_[selectedRow_].get_style_context()->remove_class("selected-suggestion");
+    }
+    selectedRow_ += down ? 1 : -1;
+    if (selectedRow_ >= suggestionCount_) {
+        selectedRow_ = -1;
+    } else if (selectedRow_ < -1) {
+        selectedRow_ = suggestionCount_ - 1;
+    }
+
+    std::string input = typedInput_;
+    if (selectedRow_ >= 0) {
+        auto& row = suggestionRows_[selectedRow_];
+        row.get_style_context()->add_class("selected-suggestion");
+        // Replace the query suffix, preserving the engine keyword and its spacing.
+        input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.get_text().raw());
+    }
+
+    applyingSuggestion_ = true;
+    entry_.set_text(input);
+    entry_.set_position(-1);
+    applyingSuggestion_ = false;
+    return true;
+}
 
 void ThistleApp::debounceSuggestions(SearchQuery query) {
     currentQuery_ = std::make_shared<SearchQuery>(std::move(query));
@@ -258,7 +307,9 @@ void ThistleApp::debounceSuggestions(SearchQuery query) {
 
 void ThistleApp::showSuggestions(const std::vector<std::string>& results) {
     const auto count = std::min(results.size(), suggestionRows_.size());
+    suggestionCount_ = static_cast<int>(count);
     for (std::size_t i = 0; i < suggestionRows_.size(); ++i) {
+        suggestionRows_[i].get_style_context()->remove_class("selected-suggestion");
         if (i < count) {
             suggestionRows_[i].set_text(results[i]);
         }

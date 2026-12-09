@@ -52,3 +52,9 @@ separator {
     padding: 10px;
     border-radius: 6px;
 }
+
+.selected-suggestion {
+    background-color: #403d52;
+    color: #ebbcba;
+    border-radius: 4px;
+}

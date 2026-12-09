@@ -28,6 +28,10 @@ private:
     sigc::connection debounceTimer_;
     std::shared_ptr<SearchQuery> currentQuery_;
     std::array<Gtk::Label, 5> suggestionRows_;
+    std::string typedInput_;
+    int selectedRow_ = -1;
+    int suggestionCount_ = 0;
+    bool applyingSuggestion_ = false;
     Gtk::Entry entry_;
     Gtk::Box suggestions_{Gtk::ORIENTATION_VERTICAL, 4};
     Gtk::FlowBox engines_;
@@ -47,6 +51,7 @@ private:
     void debounceSuggestions(SearchQuery query);
     void showSuggestions(const std::vector<std::string>& results);
     void updateQuery();
+    bool navigateSuggestions(GdkEventKey* event);
 
 
     void setupWindow();
