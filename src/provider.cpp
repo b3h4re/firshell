@@ -3,10 +3,6 @@
 #include <curl/easy.h>
 #include <optional>
 #include <stdexcept>
-#include <nlohmann/json.hpp>
-
-
-
 
 namespace bthistle {
 
@@ -47,20 +43,6 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
     return response;
 }
 
-
-std::vector<std::string> DuckParser::parse(const std::string& response) {
-    const auto json = nlohmann::json::parse(response, nullptr, false);
-    std::vector<std::string> suggestions;
-    if (json.is_array()) {
-        for (const auto& item : json) {
-            const auto phrase = item.find("phrase");
-            if (phrase != item.end() && phrase->is_string()) {
-                suggestions.push_back(phrase->get<std::string>());
-            }
-        }
-    }
-    return suggestions;
-}
 
 std::vector<std::string> SearchProvider::fetch(const std::string& query) {
     if (query.empty()) {
