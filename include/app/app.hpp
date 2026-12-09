@@ -8,16 +8,16 @@
 #include <gtk-layer-shell.h>
 #include <gtkmm/application.h>
 
-namespace bthistle {
+namespace firshell {
 
-class ThistleApp {
+class FirShellApp {
 public:
-    ThistleApp(int& argc, char**& argv, const toml::table& config = {});
+    FirShellApp(int& argc, char**& argv, const toml::table& config = {});
 
-    ThistleApp(const ThistleApp&) = delete;
-    ThistleApp& operator=(const ThistleApp&) = delete;
-    ThistleApp(ThistleApp&&) = delete;
-    ThistleApp&& operator=(ThistleApp&&) = delete;
+    FirShellApp(const FirShellApp&) = delete;
+    FirShellApp& operator=(const FirShellApp&) = delete;
+    FirShellApp(FirShellApp&&) = delete;
+    FirShellApp&& operator=(FirShellApp&&) = delete;
 
 
     void run();

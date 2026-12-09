@@ -10,7 +10,7 @@
 #include <optional>
 #include <stdexcept>
 
-namespace bthistle {
+namespace firshell {
 
 CurlProvider::CurlProvider() {
     curl_ = curl_easy_init();
@@ -36,7 +36,7 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
     std::string response;
 
     curl_easy_setopt(curl_, CURLOPT_URL, url.data());
-    curl_easy_setopt(curl_, CURLOPT_USERAGENT, "thistle-web-search");
+    curl_easy_setopt(curl_, CURLOPT_USERAGENT, "firshell");
     curl_easy_setopt(curl_, CURLOPT_TIMEOUT_MS, 5000L);
     curl_easy_setopt(curl_, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl_, CURLOPT_FAILONERROR, 1L);

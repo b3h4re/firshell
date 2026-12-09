@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace bthistle {
+namespace firshell {
 
 class DuckParser {
 public:

@@ -8,7 +8,7 @@
 
 
 
-namespace bthistle {
+namespace firshell {
 
 enum class SearchType {
     OpenSearch, DuckDuckGo, YouTube, NixPackages, GitHub

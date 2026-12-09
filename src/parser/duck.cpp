@@ -1,7 +1,7 @@
 #include "parser/duck.hpp"
 #include <nlohmann/json.hpp>
 
-namespace bthistle {
+namespace firshell {
 
 std::vector<std::string> DuckParser::parse(const std::string& response) {
     const auto json = nlohmann::json::parse(response, nullptr, false);

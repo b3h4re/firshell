@@ -9,17 +9,19 @@
 #include <vector>
 
 
-namespace bthistle {
+namespace firshell {
 
-ThistleApp::ThistleApp(int& argc, char**& argv, const toml::table& config)
-            : gtkApp_(Gtk::Application::create(argc, argv, "org.b3h4re.thistle")) {
+FirShellApp::FirShellApp(int& argc, char**& argv, const toml::table& config)
+            : gtkApp_(Gtk::Application::create(argc, argv, "org.b3h4re.firshell")) {
 
+    g_set_application_name("FirShell");
+    window_.set_title("FirShell");
     applyConfig(config);
     setupWindow();
     loadCss();
 }
 
-void ThistleApp::applyConfig(const toml::table& cfg) {
+void FirShellApp::applyConfig(const toml::table& cfg) {
     openIn_ = cfg["search"]["open_in"].value_or(std::string("default"));
     showCommands_ = cfg["show_commands"].value_or(true);
     const auto suggestions = cfg["suggestions"];
@@ -90,7 +92,7 @@ void ThistleApp::applyConfig(const toml::table& cfg) {
     }
 }
 
-void ThistleApp::setupWindow() {
+void FirShellApp::setupWindow() {
     if (!gtk_layer_is_supported()) {
         throw std::runtime_error("Layer shell is not supported");
     }
@@ -99,7 +101,7 @@ void ThistleApp::setupWindow() {
     gtk_layer_init_for_window(window_.gobj());
 
     gtk_layer_set_namespace(
-        window_.gobj(), "thistle"
+        window_.gobj(), "firshell"
     );
 
     gtk_layer_set_layer(
@@ -135,9 +137,9 @@ void ThistleApp::setupWindow() {
     // Search input
     entry_.set_placeholder_text("Search or enter URL...");
 
-    entry_.signal_changed().connect(sigc::mem_fun(*this, &ThistleApp::updateQuery));
-    entry_.signal_activate().connect(sigc::mem_fun(*this, &ThistleApp::executeQuery));
-    entry_.signal_key_press_event().connect(sigc::mem_fun(*this, &ThistleApp::navigateSuggestions), false);
+    entry_.signal_changed().connect(sigc::mem_fun(*this, &FirShellApp::updateQuery));
+    entry_.signal_activate().connect(sigc::mem_fun(*this, &FirShellApp::executeQuery));
+    entry_.signal_key_press_event().connect(sigc::mem_fun(*this, &FirShellApp::navigateSuggestions), false);
     root_.pack_start(entry_, Gtk::PACK_SHRINK);
 
     for (auto& row : suggestionRows_) {
@@ -212,9 +214,9 @@ void ThistleApp::setupWindow() {
 
 }
 
-void ThistleApp::loadCss() {
+void FirShellApp::loadCss() {
     auto css = Gtk::CssProvider::create();
-    const auto path = Glib::build_filename(g_get_home_dir(), ".config/thistle-web-search/style.css");
+    const auto path = Glib::build_filename(g_get_home_dir(), ".config/firshell/style.css");
     try {
         css->load_from_path(path);
     } catch (const Glib::Error& error) {
@@ -230,7 +232,7 @@ void ThistleApp::loadCss() {
 }
 
 
-void ThistleApp::run() {
+void FirShellApp::run() {
 
     for (const auto& provider : providers_) {
         auto* button = Gtk::manage(
@@ -260,7 +262,7 @@ void ThistleApp::run() {
     currentQuery_.reset();
 }
 
-void ThistleApp::executeQuery() {
+void FirShellApp::executeQuery() {
     debounceTimer_.disconnect();
     const auto url = url_.get_text();
     if (url.empty() || queryValue_.get_text().empty()) {
@@ -288,7 +290,7 @@ void ThistleApp::executeQuery() {
     gtkApp_->quit();
 }
 
-void ThistleApp::updateQuery() {
+void FirShellApp::updateQuery() {
     const std::string input = entry_.get_text().raw();
     if (!applyingSuggestion_) {
         debounceTimer_.disconnect();
@@ -350,7 +352,7 @@ void ThistleApp::updateQuery() {
 }
 
 
-bool ThistleApp::navigateSuggestions(GdkEventKey* event) {
+bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
     if (suggestionCount_ == 0 ||
         (event->state & gtk_accelerator_get_default_mod_mask())) {
         return false;
@@ -399,11 +401,11 @@ bool ThistleApp::navigateSuggestions(GdkEventKey* event) {
     return true;
 }
 
-void ThistleApp::debounceSuggestions(SearchQuery query) {
+void FirShellApp::debounceSuggestions(SearchQuery query) {
     currentQuery_ = std::make_shared<SearchQuery>(std::move(query));
     debounceTimer_ = Glib::signal_timeout().connect([this]() {
         struct Request {
-            ThistleApp* app;
+            FirShellApp* app;
             std::weak_ptr<SearchQuery> current;
             SearchQuery query;
             std::vector<std::string> results;
@@ -432,7 +434,7 @@ void ThistleApp::debounceSuggestions(SearchQuery query) {
     }, 300);
 }
 
-void ThistleApp::showSuggestions(const std::vector<std::string>& results) {
+void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
     const auto count = std::min(results.size(), suggestionRows_.size());
     suggestionCount_ = static_cast<int>(count);
     selectedRow_ = -1;

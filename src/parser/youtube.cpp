@@ -1,7 +1,7 @@
 #include "parser/youtube.hpp"
 #include <nlohmann/json.hpp>
 
-namespace bthistle {
+namespace firshell {
 
 std::vector<std::string> YouTubeParser::parse(const std::string& response) {
     const auto json = nlohmann::json::parse(response, nullptr, false);

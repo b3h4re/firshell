@@ -9,7 +9,7 @@ namespace {
 
 toml::table loadConfig() {
     const auto path = std::filesystem::path(g_get_home_dir()) /
-                      ".config/thistle-web-search/config.toml";
+                      ".config/firshell/config.toml";
     std::ifstream file(path);
     if (!file) {
         if (std::filesystem::exists(path)) {
@@ -30,6 +30,6 @@ toml::table loadConfig() {
 
 int main(int argc, char** argv) {
     const auto config = loadConfig();
-    bthistle::ThistleApp app(argc, argv, config);
+    firshell::FirShellApp app(argc, argv, config);
     app.run();
 }

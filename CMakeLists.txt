@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(thistle_web LANGUAGES CXX)
+project(FirShell LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,15 +29,15 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp"
 )
 
-add_executable(thistle_web ${SOURCES} ${HEADERS})
+add_executable(fir ${SOURCES} ${HEADERS})
 
-target_include_directories(thistle_web PRIVATE
+target_include_directories(fir PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
 
-target_link_libraries(thistle_web PRIVATE
+target_link_libraries(fir PRIVATE
     PkgConfig::GTKMM
     PkgConfig::LAYER_SHELL
     tomlplusplus::tomlplusplus
