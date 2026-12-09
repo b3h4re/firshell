@@ -1,4 +1,13 @@
 #include "provider.hpp"
+#include "parser/archwiki.hpp"
+#include "parser/bing.hpp"
+#include "parser/duck.hpp"
+#include "parser/github.hpp"
+#include "parser/google.hpp"
+#include "parser/nix_packages.hpp"
+#include "parser/wikipedia.hpp"
+#include "parser/youtube.hpp"
+
 #include <curl/curl.h>
 #include <curl/easy.h>
 #include <optional>
@@ -30,6 +39,7 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
     std::string response;
 
     curl_easy_setopt(curl_, CURLOPT_URL, url.data());
+    curl_easy_setopt(curl_, CURLOPT_USERAGENT, "thistle-web-search");
     curl_easy_setopt(curl_, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(curl_, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl_, CURLOPT_WRITEFUNCTION, WriteCallback);
@@ -44,23 +54,44 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
 }
 
 
-std::vector<std::string> SearchProvider::fetch(const std::string& query) {
-    if (query.empty()) {
+std::vector<std::string> SearchProvider::fetch(const SearchQuery& query) {
+    if (query.text.empty()) {
         return {};
     }
 
-    char* encoded = curl_easy_escape(nullptr, query.c_str(), 0);
+    char* encoded = curl_easy_escape(nullptr, query.text.c_str(), 0);
     if (!encoded) {
         return {};
     }
-    const std::string url = std::string("https://duckduckgo.com/ac/?q=") + encoded;
+    const std::string text(encoded);
     curl_free(encoded);
 
-    const auto response = curl_.query(url);
-    if (!response) {
-        return {};
+    auto fetchSuggestions = [&](const std::string& endpoint, auto parse) {
+        const auto response = curl_.query(endpoint + text);
+        return response ? parse(*response) : std::vector<std::string>{};
+    };
+
+    switch (query.type) {
+    case SearchType::DuckDuckGo:
+        return fetchSuggestions("https://duckduckgo.com/ac/?q=", DuckParser::parse);
+    case SearchType::Google:
+        return fetchSuggestions("https://suggestqueries.google.com/complete/search?client=firefox&q=", GoogleParser::parse);
+    case SearchType::Bing:
+        return fetchSuggestions("https://api.bing.com/osjson.aspx?query=", BingParser::parse);
+    case SearchType::YouTube:
+        return fetchSuggestions("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=", YouTubeParser::parse);
+    case SearchType::Wikipedia:
+        return fetchSuggestions("https://en.wikipedia.org/w/api.php?action=opensearch&format=json&search=", WikipediaParser::parse);
+    case SearchType::ArchWiki:
+        return fetchSuggestions("https://wiki.archlinux.org/api.php?action=opensearch&format=json&search=", ArchWikiParser::parse);
+    case SearchType::GitHub:
+        return fetchSuggestions("https://api.github.com/search/repositories?q=", GitHubParser::parse);
+    case SearchType::NixPackages:
+        // The NixOS search frontend publishes these read-only index credentials.
+        return fetchSuggestions("https://aWVSALXpZv:X8gPHnzL52wFEekuxsfQ9cSh@search.nixos.org/backend/"
+                "latest-*-nixos-unstable/_search?df=package_attr_name&_source=package_attr_name&q=", NixPackagesParser::parse);
     }
-    return DuckParser::parse(*response);
+    return {};
 }
 
 }

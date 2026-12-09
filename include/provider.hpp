@@ -1,6 +1,5 @@
 #pragma once
 
-#include "parser/duck.hpp"
 #include <curl/curl.h>
 
 #include <string>
@@ -10,6 +9,15 @@
 
 
 namespace bthistle {
+
+enum class SearchType {
+    Google, DuckDuckGo, Bing, YouTube, Wikipedia, ArchWiki, NixPackages, GitHub
+};
+
+struct SearchQuery {
+    SearchType type;
+    std::string text;
+};
 
 struct SearchEngine {
     std::string prefix;
@@ -35,7 +43,7 @@ private:
 class SearchProvider {
 public:
 
-    std::vector<std::string> fetch(const std::string& query);
+    std::vector<std::string> fetch(const SearchQuery& query);
 
 
 private:
