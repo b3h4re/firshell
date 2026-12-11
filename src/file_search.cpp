@@ -191,17 +191,4 @@ std::vector<std::pair<float, int>> AppSearcher::match(const std::string& s, Comp
 }
 
 
-
-std::vector<ApplicationMetadata> AppSearcher::subStringMatch(const std::string& s) {
-    return {};
-}
-std::vector<ApplicationMetadata> AppSearcher::subSequenceMatch(const std::string& s) {
-    return {};
-}
-std::vector<ApplicationMetadata> AppSearcher::levenshteinMatch(const std::string& s) {
-    return {};
-}
-
-
-
 }
