@@ -230,33 +230,28 @@ float AppSearcher::levenshtein(const std::string& s1, const std::string& s2) {
     if (s1.empty() || s2.empty()) {
         return static_cast<float>(s1.size() + s2.size());
     }
-    const int n = s1.size();
-    const int m = s2.size();
+    const auto& longer = s1.size() >= s2.size() ? s1 : s2;
+    const auto& shorter = s1.size() >= s2.size() ? s2 : s1;
+    const std::size_t m = shorter.size();
 
-    std::vector<std::vector<float>> distance(n + 1, std::vector<float>(m + 1));
-    
-    for  (int i = 0; i < n + 1; ++i) {
-        distance[i][0] = static_cast<float>(i);
-    }
+    // Retain scratch capacity between comparisons without sharing it across threads.
+    thread_local std::vector<std::size_t> previous;
+    thread_local std::vector<std::size_t> current;
+    previous.resize(m + 1);
+    current.resize(m + 1);
+    for (std::size_t j = 0; j <= m; ++j) previous[j] = j;
 
-    for  (int j = 0; j < m + 1; ++j) {
-        distance[0][j] = static_cast<float>(j);
-    }
-
-    for (int i = 1; i < n + 1; ++i) {
-        for (int j = 1; j < m + 1; ++j) {
-            int cost = (s1.data()[i - 1] == s2.data()[j - 1]) ? 0 : 1;
-
-            distance[i][j] = std::min({
-                distance[i - 1][j] + 1,
-                distance[i][j - 1] + 1,
-                distance[i - 1][j - 1] + cost
-            });
-
+    for (std::size_t i = 1; i <= longer.size(); ++i) {
+        current[0] = i;
+        for (std::size_t j = 1; j <= m; ++j) {
+            const std::size_t cost = longer[i - 1] == shorter[j - 1] ? 0 : 1;
+            current[j] = std::min({previous[j] + 1, current[j - 1] + 1,
+                                   previous[j - 1] + cost});
         }
+        previous.swap(current);
     }
 
-    return distance[n][m];
+    return static_cast<float>(previous[m]);
 }
 
 
@@ -265,18 +260,21 @@ float AppSearcher::firchoice(const std::string& s, const std::string& query) {
 
     const std::size_t n = s.size();
     const std::size_t m = query.size();
-    std::vector<std::size_t> lcs(m + 1, 0);
-    for (std::size_t i = 1; i <= n; ++i) {
+    const auto& longer = n >= m ? s : query;
+    const auto& shorter = n >= m ? query : s;
+    thread_local std::vector<std::size_t> lcs;
+    lcs.assign(shorter.size() + 1, 0);
+    for (std::size_t i = 1; i <= longer.size(); ++i) {
         std::size_t diagonal = 0;
-        for (std::size_t j = 1; j <= m; ++j) {
+        for (std::size_t j = 1; j <= shorter.size(); ++j) {
             const auto previous = lcs[j];
-            lcs[j] = s[i - 1] == query[j - 1]
+            lcs[j] = longer[i - 1] == shorter[j - 1]
                 ? diagonal + 1 : std::max(lcs[j], lcs[j - 1]);
             diagonal = previous;
         }
     }
     // Query coverage retains the existing LCS metric, expressed as similarity.
-    const float lcsScore = static_cast<float>(lcs[m]) / m;
+    const float lcsScore = static_cast<float>(lcs[shorter.size()]) / m;
     const float levenshteinScore = 1.0f - levenshtein(s, query) / std::max(n, m);
 
     const auto valueTokens = tokenize(s);
