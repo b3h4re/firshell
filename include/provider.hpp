@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 #include <optional>
+#include <functional>
+#include <mutex>
 
 
 
@@ -33,8 +35,11 @@ class CurlProvider {
 public:
     CurlProvider();
     ~CurlProvider();
+    CurlProvider(const CurlProvider&) = delete;
+    CurlProvider& operator=(const CurlProvider&) = delete;
 
-    std::optional<std::string> query(const std::string& url);
+    std::optional<std::string> query(const std::string& url,
+                                    const std::function<bool()>& cancelled = {});
 
 private:
     static size_t WriteCallback(void* contents, size_t size, size_t nmemb, void* userp);
@@ -46,11 +51,13 @@ private:
 class SearchProvider {
 public:
 
-    std::vector<std::string> fetch(const SearchQuery& query);
+    std::vector<std::string> fetch(const SearchQuery& query,
+                                   const std::function<bool()>& cancelled = {});
 
 
 private:
     CurlProvider curl_{};
+    std::mutex mutex_;
 
 };
 

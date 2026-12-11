@@ -30,6 +30,7 @@ private:
 
     sigc::connection debounceTimer_;
     std::shared_ptr<SearchQuery> currentQuery_;
+    std::shared_ptr<SearchProvider> searchProvider_ = std::make_shared<SearchProvider>();
     struct SuggestionRow {
         Gtk::Box* box;
         Gtk::Label* label;

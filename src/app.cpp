@@ -476,6 +476,7 @@ void FirShellApp::debounceSuggestions(SearchQuery query) {
             std::weak_ptr<SearchQuery> current;
             SearchQuery query;
             std::vector<std::string> results;
+            std::shared_ptr<SearchProvider> provider;
         };
 
         // GTask runs the fetch on a worker and dispatches completion on the GTK thread.
@@ -485,12 +486,13 @@ void FirShellApp::debounceSuggestions(SearchQuery query) {
                 request->app->showSuggestions(request->results);
             }
         }, nullptr);
-        g_task_set_task_data(task, new Request{this, currentQuery_, *currentQuery_, {}},
+        g_task_set_task_data(task, new Request{this, currentQuery_, *currentQuery_, {}, searchProvider_},
             [](gpointer data) { delete static_cast<Request*>(data); });
         g_task_run_in_thread(task, [](GTask* task, gpointer, gpointer data, GCancellable*) {
             auto* request = static_cast<Request*>(data);
             try {
-                request->results = SearchProvider{}.fetch(request->query);
+                request->results = request->provider->fetch(request->query,
+                    [current = request->current]() { return current.expired(); });
             } catch (const std::exception& error) {
                 g_warning("Suggestion request failed: %s", error.what());
             }
