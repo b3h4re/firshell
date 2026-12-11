@@ -506,6 +506,10 @@ void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
     for (std::size_t i = 0; i < results.size(); ++i) {
         auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
         row->get_style_context()->add_class("suggestion-row");
+        auto* label = Gtk::manage(new Gtk::Label(results[i]));
+        label->set_xalign(0);
+        label->set_single_line_mode(true);
+        label->set_ellipsize(Pango::ELLIPSIZE_END);
         if (!appMatches_.empty()) {
             const auto& iconName = appSearcher_.apps()[appMatches_[i]].icon;
             GIcon* icon = iconName.empty() ? nullptr : g_icon_new_for_string(iconName.c_str(), nullptr);
@@ -516,11 +520,14 @@ void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
             gtk_image_set_from_gicon(image->gobj(), icon, GTK_ICON_SIZE_MENU);
             g_object_unref(icon);
             row->pack_start(*image, Gtk::PACK_SHRINK);
+            auto sizeIconToText = [label, image]() {
+                int height = 0;
+                pango_layout_get_pixel_size(gtk_label_get_layout(label->gobj()), nullptr, &height);
+                image->set_pixel_size(std::max(1, height));
+            };
+            label->signal_style_updated().connect(sigc::track_obj(sizeIconToText, *image));
+            sizeIconToText();
         }
-        auto* label = Gtk::manage(new Gtk::Label(results[i]));
-        label->set_xalign(0);
-        label->set_single_line_mode(true);
-        label->set_ellipsize(Pango::ELLIPSIZE_END);
         row->pack_start(*label, Gtk::PACK_EXPAND_WIDGET);
         suggestions_.pack_start(*row, Gtk::PACK_SHRINK);
         suggestionRows_.push_back({row, label});
