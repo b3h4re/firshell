@@ -1,5 +1,7 @@
 #include "file_search.hpp"
+#include "field_priority.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
@@ -56,7 +58,7 @@ void AppSearcher::getApplications() {
 
             if (keywords) {
                 for (int i = 0; keywords[i]; ++i) {
-                    app.keywords.emplace_back(keywords[i]);
+                    app.keywords.emplace_back(safeString(keywords[i]));
                 }
             }
 
@@ -66,7 +68,7 @@ void AppSearcher::getApplications() {
 
 
                 for (int i = 0; tokens[i]; ++i) {
-                    app.categories.emplace_back(tokens[i]);
+                    app.categories.emplace_back(safeString(tokens[i]));
                 }
 
                 g_strfreev(tokens);
@@ -79,20 +81,49 @@ void AppSearcher::getApplications() {
     g_list_free_full(appsList, g_object_unref);
 }
 
-
-std::vector<ApplicationMetadata> AppSearcher::searchApp(const std::string& query, SearchAlgorithms alg) {
-    if (query.empty()) {
-        return apps_;
+std::string AppSearcher::safeString(const char* str) {
+    if (!str) {
+        return "";
     }
+    std::string res{str};
+
+    std::transform(res.begin(), res.end(), res.begin(),
+            [](unsigned char c) {
+                return std::tolower(c);
+            });
+
+    return res;
+}
+
+std::string AppSearcher::safeString(const std::string& str) {
+    if (str.empty()) {
+        return "";
+    }
+
+    std::string res{str};
+
+    std::transform(res.begin(), res.end(), res.begin(),
+            [](unsigned char c) {
+                return std::tolower(c);
+            });
+
+    return res;
+}
+
+
+std::vector<std::pair<float, int>> AppSearcher::searchApp(const std::string& query, SearchAlgorithms alg) {
+    Comp toUse = nullptr;
 
     switch (alg) {
-        case SearchAlgorithms::Exact: return exactMatch(query);
-        case SearchAlgorithms::SubString: return subStringMatch(query);
-        case SearchAlgorithms::ApproximateSubsequenceMatching: return subSequenceMatch(query);
-        case SearchAlgorithms::Levenshtein: return levenshteinMatch(query);
+        case SearchAlgorithms::Exact: { toUse = AppSearcher::exact; break; }
+        case SearchAlgorithms::SubString: { toUse = &AppSearcher::exact; break; }
+        case SearchAlgorithms::ApproximateSubsequenceMatching: { toUse = &AppSearcher::exact; break; }
+        case SearchAlgorithms::Levenshtein: { toUse = &AppSearcher::exact; break; }
     }
 
-    return {};
+    std::string safeQuery = safeString(query);
+
+    return match(safeQuery, toUse);
 }
 
 
@@ -104,7 +135,7 @@ bool AppSearcher::exact(const std::string& s1, const std::string& s2) {
     const size_t n = std::min(s1.size(), s2.size());
 
     for (size_t i = 0; i < n; ++i) {
-        if (s1.data()[i] != s2.data()[2]) {
+        if (s1.data()[i] != s2.data()[i]) {
             return false;
         }
     }
@@ -112,21 +143,49 @@ bool AppSearcher::exact(const std::string& s1, const std::string& s2) {
     return true;
 }
 
-std::vector<ApplicationMetadata> AppSearcher::exactMatch(const std::string& s) {
-    std::vector<ApplicationMetadata> res{};
 
-    for (auto a : apps_) {
-        if (exact(s, a.name)) {
-            res.push_back(a);
-            continue;
-        }
-
-        if (exact(s, a.id)) {
-            res.push_back(a);
-            continue;
-        }
-
+std::vector<std::pair<float, int>> AppSearcher::match(const std::string& s, Comp matchFunc) {
+    std::vector<std::pair<float, int>> res(apps_.size(), {0.0f, 0});
+    for (size_t i = 0; i < apps_.size(); ++i) {
+        res[i].second = i;
     }
+    if (matchFunc == nullptr || s.empty()) {
+        return res;
+    }
+
+
+    for (size_t i = 0; i < apps_.size(); ++i) {
+        auto& a = apps_[i];
+        float& prio = res[i].first;
+
+        for (auto& [field, ref] : ApplicationMetadata::mapping) {
+            if (matchFunc(a.*ApplicationMetadata::mapping.at(field), s)) {
+                prio += PriorityTable::get(field);
+            }
+        }
+
+        float nKeywords = static_cast<float>(a.keywords.size());
+
+        for (auto& key : a.keywords) {
+            if (matchFunc(key, s)) {
+                prio += PriorityTable::get("keywords") / nKeywords;
+            }
+        }
+
+        float nCategories = static_cast<float>(a.categories.size());
+
+        for (auto& cat : a.categories) {
+            if (matchFunc(cat, s)) {
+                prio += PriorityTable::get("categories") / nCategories;
+            }
+        }
+    }
+
+    auto pairCompair = [](std::pair<float, int> a, std::pair<float, int> b) {
+        return a.first > b.first;
+    };
+
+    std::sort(res.begin(), res.end(), pairCompair);
 
     return res;
 }

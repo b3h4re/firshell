@@ -1,6 +1,7 @@
 #pragma once
 
 
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,23 @@ struct ApplicationMetadata {
     // Search
     std::vector<std::string> keywords{};
     std::vector<std::string> categories{};
+
+
+    inline static const std::unordered_map<
+        std::string, std::string ApplicationMetadata::*
+    > mapping = {
+        {"id", &ApplicationMetadata::id},
+        {"desktopFilePath", &ApplicationMetadata::desktopFilePath},
+
+        {"name", &ApplicationMetadata::name},
+        {"genericName", &ApplicationMetadata::genericName},
+        {"description", &ApplicationMetadata::description},
+        {"icon", &ApplicationMetadata::icon},
+
+        {"executable", &ApplicationMetadata::executable},
+        {"commandLine", &ApplicationMetadata::commandLine}
+    };
+
 };
 
 
@@ -42,21 +60,26 @@ class AppSearcher {
 public:
     AppSearcher();
 
-    std::vector<ApplicationMetadata> searchApp(const std::string& query, SearchAlgorithms alg = SearchAlgorithms::Exact);
+    std::vector<std::pair<float, int>> searchApp(const std::string& query, SearchAlgorithms alg = SearchAlgorithms::Exact);
 
+    const std::vector<ApplicationMetadata>& apps() const { return apps_; }
 
 private:
+    using Comp = bool(*)(const std::string&, const std::string&);
+
     void getApplications();
 
-    static std::string safeString(const char* str) { return str? str : ""; }
+    static std::string safeString(const char* str);
+    static std::string safeString(const std::string& str);
 
     std::vector<ApplicationMetadata> apps_;
 
-    bool exact(const std::string& s1, const std::string& s2);
-    std::vector<ApplicationMetadata> exactMatch(const std::string& s);
-    std::vector<ApplicationMetadata> subStringMatch(const std::string& s);
-    std::vector<ApplicationMetadata> subSequenceMatch(const std::string& s);
-    std::vector<ApplicationMetadata> levenshteinMatch(const std::string& s);
+    std::vector<std::pair<float, int>> match(const std::string& s, Comp matchFunc);
+
+    static bool exact(const std::string& s1, const std::string& s2);
+    static bool substring(const std::string& s1, const std::string& s2);
+    static bool subsequence(const std::string& s1, const std::string& s2);
+    static bool levenshtein(const std::string& s1, const std::string& s2);
 
 };
 
