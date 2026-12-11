@@ -4,11 +4,12 @@
 
 https://github.com/user-attachments/assets/37508b32-3550-4f75-aeee-1800e9b6ba62
 
-A keyboard-driven web search launcher for Wayland. Run `fir`, type a query, and press **Enter** to open it in your browser. Requires a compositor with layer-shell support.
+A keyboard-driven application and web search launcher for Wayland. Run `fir`, type to find an installed application, and press **Enter** to launch the selected or highest-ranked match. Requires a compositor with layer-shell support.
 
 | Input | Action |
 | --- | --- |
-| `linux audio` | Search with the first configured engine |
+| `fire` | Find matching installed applications |
+| `:g linux audio` | Search Google |
 | `:gh waybar` | Search GitHub |
 | `:u example.org` | Open a URL |
 | `:` | Show matching commands |

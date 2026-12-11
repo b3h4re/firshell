@@ -32,8 +32,12 @@ void AppSearcher::getApplications() {
 
         
         app.description = safeString(g_app_info_get_description(info));
-        app.id = safeString(g_app_info_get_id(info));
-        app.name = safeString(g_app_info_get_name(info));
+        const char* id = g_app_info_get_id(info);
+        if (!id) {
+            continue;
+        }
+        app.id = id;
+        app.name = g_app_info_get_name(info);
         app.executable = safeString(g_app_info_get_executable(info));
         app.commandLine = safeString(g_app_info_get_commandline(info));
 
@@ -159,7 +163,8 @@ std::vector<std::pair<float, int>> AppSearcher::match(const std::string& s, Comp
         float& prio = res[i].first;
 
         for (auto& [field, ref] : ApplicationMetadata::mapping) {
-            if (matchFunc(a.*ApplicationMetadata::mapping.at(field), s)) {
+            const auto& value = a.*ref;
+            if (!value.empty() && matchFunc(safeString(value), s)) {
                 prio += PriorityTable::get(field);
             }
         }

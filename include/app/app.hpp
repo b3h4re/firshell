@@ -1,6 +1,7 @@
 #pragma once
 
 #include "provider.hpp"
+#include "file_search.hpp"
 #include <toml++/toml.hpp>
 #include <vector>
 #include <memory>
@@ -29,6 +30,8 @@ private:
     sigc::connection debounceTimer_;
     std::shared_ptr<SearchQuery> currentQuery_;
     std::vector<Gtk::Label*> suggestionRows_;
+    AppSearcher appSearcher_;
+    std::vector<int> appMatches_;
     std::string typedInput_;
     int selectedRow_ = -1;
     bool applyingSuggestion_ = false;

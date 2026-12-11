@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include <gio/gio.h>
+#include <gio/gdesktopappinfo.h>
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -135,7 +136,7 @@ void FirShellApp::setupWindow() {
     }
 
     // Search input
-    entry_.set_placeholder_text("Search or enter URL...");
+    entry_.set_placeholder_text("Search applications or enter a command...");
 
     entry_.signal_changed().connect(sigc::mem_fun(*this, &FirShellApp::updateQuery));
     entry_.signal_activate().connect(sigc::mem_fun(*this, &FirShellApp::executeQuery));
@@ -189,13 +190,6 @@ void FirShellApp::setupWindow() {
 
     root_.pack_start(url_, Gtk::PACK_SHRINK);
 
-    // Action button
-    Gtk::Button copyButton("Copy generated URL");
-    root_.pack_start(copyButton, Gtk::PACK_SHRINK);
-
-    copyButton.signal_clicked().connect([&]() {
-        Gtk::Clipboard::get()->set_text(url_.get_text());
-    });
 
     // Escape
     window_.signal_key_press_event().connect(
@@ -261,6 +255,29 @@ void FirShellApp::run() {
 
 void FirShellApp::executeQuery() {
     debounceTimer_.disconnect();
+    if (!appMatches_.empty()) {
+        const auto index = appMatches_[selectedRow_ >= 0 ? selectedRow_ : 0];
+        const auto& app = appSearcher_.apps()[index];
+        auto* desktop = g_desktop_app_info_new(app.id.c_str());
+        if (!desktop) {
+            g_warning("Could not find desktop entry %s", app.id.c_str());
+            return;
+        }
+        GError* error = nullptr;
+        const auto flags = static_cast<GSpawnFlags>(
+            G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL);
+        const bool launched = g_desktop_app_info_launch_uris_as_manager(
+            desktop, nullptr, nullptr, flags, nullptr, nullptr, nullptr, nullptr, &error);
+        g_object_unref(desktop);
+        if (!launched) {
+            g_warning("Could not launch %s: %s", app.name.c_str(), error->message);
+            g_error_free(error);
+            return;
+        }
+        window_.close();
+        gtkApp_->quit();
+        return;
+    }
     const auto url = url_.get_text();
     if (url.empty() || queryValue_.get_text().empty()) {
         return;
@@ -296,7 +313,10 @@ void FirShellApp::updateQuery() {
         typedInput_ = input;
     }
     std::string query = input;
-    const SearchEngine* selected = &providers_.front();
+    const SearchEngine* selected = nullptr;
+    appMatches_.clear();
+    url_.set_text("");
+    url_.set_visible(false);
 
     if (input.starts_with(':')) {
         const auto end = input.find_first_of(" \t");
@@ -317,6 +337,7 @@ void FirShellApp::updateQuery() {
         }
         if (keyword == ":u") {
             query = start == std::string::npos ? "" : input.substr(start);
+            url_.show();
             engineValue_.set_text("URL");
             queryValue_.set_text(query);
             url_.set_text(!query.empty() && !g_uri_peek_scheme(query.c_str())
@@ -333,6 +354,27 @@ void FirShellApp::updateQuery() {
         }
     }
 
+    if (!selected) {
+        const bool command = input.starts_with(':');
+        engineValue_.set_text(command ? "Command" : "Applications");
+        queryValue_.set_text(input);
+        if (!command && !input.empty()) {
+            std::vector<std::string> names;
+            for (const auto& [priority, index] : appSearcher_.searchApp(input)) {
+                if (priority <= 0) {
+                    break;
+                }
+                appMatches_.push_back(index);
+                if (suggestSearchOptions_) {
+                    names.push_back(appSearcher_.apps()[index].name);
+                }
+            }
+            showSuggestions(names);
+        }
+        return;
+    }
+
+    url_.show();
     if (suggestSearchOptions_ && !applyingSuggestion_ && suggestionRows_.empty() && !query.empty()) {
         debounceSuggestions({selected->type, query, selected->suggestionsUrl});
     }
@@ -356,7 +398,7 @@ bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
     }
 
     if (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter) {
-        if (selectedRow_ >= 0) {
+        if (selectedRow_ >= 0 && appMatches_.empty()) {
             showSuggestions({});
         }
         return false;
@@ -384,6 +426,9 @@ bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
         const auto bounds = row.get_allocation();
         suggestionScroll_.get_vadjustment()->clamp_page(bounds.get_y(), bounds.get_y() + bounds.get_height());
         row.get_style_context()->add_class("selected-suggestion");
+        if (!appMatches_.empty()) {
+            return true;
+        }
         if (currentQuery_) {
             // Search completions replace only the query after the command.
             input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.get_text().raw());
@@ -393,6 +438,10 @@ bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
         }
     }
 
+    if (selectedRow_ < 0 && !appMatches_.empty()) {
+        suggestionScroll_.get_vadjustment()->set_value(0);
+        return true;
+    }
     applyingSuggestion_ = true;
     entry_.set_text(input);
     entry_.set_position(-1);
