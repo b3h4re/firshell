@@ -504,11 +504,24 @@ void FirShellApp::debounceSuggestions(SearchQuery query) {
 void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
     selectedRow_ = -1;
     for (const auto& row : suggestionRows_) {
-        suggestions_.remove(*row.box);
+        row.box->get_style_context()->remove_class("selected-suggestion");
+        row.box->hide();
     }
     suggestionRows_.clear();
     for (std::size_t i = 0; i < results.size(); ++i) {
+        const bool application = !appMatches_.empty();
+        const auto cached = application ? appRows_.find(appMatches_[i]) : appRows_.end();
+        if (cached != appRows_.end() || (!application && i < textRows_.size())) {
+            const auto row = application ? cached->second : textRows_[i];
+            if (!application) row.label->set_text(results[i]);
+            suggestions_.reorder_child(*row.box, static_cast<int>(i));
+            row.box->show();
+            suggestionRows_.push_back(row);
+            continue;
+        }
         auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+        // Cached rows stay parented; show_all() must not reveal inactive matches.
+        row->set_no_show_all(true);
         row->get_style_context()->add_class("suggestion-row");
         auto* label = Gtk::manage(new Gtk::Label(results[i]));
         label->set_xalign(0);
@@ -534,8 +547,15 @@ void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
         }
         row->pack_start(*label, Gtk::PACK_EXPAND_WIDGET);
         suggestions_.pack_start(*row, Gtk::PACK_SHRINK);
+        suggestions_.reorder_child(*row, static_cast<int>(i));
         suggestionRows_.push_back({row, label});
-        row->show_all();
+        if (application) {
+            appRows_.emplace(appMatches_[i], SuggestionRow{row, label});
+        } else {
+            textRows_.push_back({row, label});
+        }
+        row->show_all_children();
+        row->show();
     }
     suggestionScroll_.get_vadjustment()->set_value(0);
 }

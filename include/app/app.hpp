@@ -4,6 +4,7 @@
 #include "file_search.hpp"
 #include <toml++/toml.hpp>
 #include <vector>
+#include <unordered_map>
 #include <memory>
 #include <gtkmm.h>
 #include <gtk-layer-shell.h>
@@ -34,6 +35,8 @@ private:
         Gtk::Label* label;
     };
     std::vector<SuggestionRow> suggestionRows_;
+    std::unordered_map<int, SuggestionRow> appRows_;
+    std::vector<SuggestionRow> textRows_;
     AppSearcher appSearcher_;
     std::vector<int> appMatches_;
     SearchAlgorithms selectedAlg_;
