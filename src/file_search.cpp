@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cmath>
+#include <unordered_set>
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
 #include <glib.h>
@@ -123,6 +125,7 @@ std::vector<std::pair<float, int>> AppSearcher::searchApp(const std::string& que
     std::variant<CompBool, CompFloat> toUse = CompBool(nullptr);
 
     switch (alg) {
+        case SearchAlgorithms::Tokenizer: return tokenizerSearch(query);
         case SearchAlgorithms::Exact: { toUse = AppSearcher::exact; break; }
         case SearchAlgorithms::SubString: { toUse = &AppSearcher::substring; break; }
         case SearchAlgorithms::ApproximateSubsequenceMatching: { toUse = &AppSearcher::subsequence; break; }
@@ -132,6 +135,90 @@ std::vector<std::pair<float, int>> AppSearcher::searchApp(const std::string& que
     std::string safeQuery = safeString(query);
 
     return matchVar(safeQuery, toUse);
+}
+
+std::vector<int> AppSearcher::tokenize(const std::string& text) const {
+    // Match the benchmark's Unicode NFKC + case-fold normalization.
+    gchar* normalized = g_utf8_normalize(text.c_str(), -1, G_NORMALIZE_NFKC);
+    if (!normalized) {
+        return {};
+    }
+    gchar* folded = g_utf8_casefold(normalized, -1);
+    g_free(normalized);
+    std::vector<int> tokens;
+    const auto status = tokenizer_.Encode(folded, &tokens);
+    g_free(folded);
+    if (!status.ok()) {
+        throw std::runtime_error("Tokenizer encoding failed: " + status.ToString());
+    }
+    tokens.erase(std::remove(tokens.begin(), tokens.end(), tokenizer_.unk_id()), tokens.end());
+    return tokens;
+}
+
+void AppSearcher::indexTokens() {
+    auto status = tokenizer_.Load(FIR_TOKENIZER_MODEL);
+    if (!status.ok()) {
+        status = tokenizer_.Load(FIR_TOKENIZER_SOURCE_MODEL);
+    }
+    if (!status.ok()) {
+        throw std::runtime_error("Cannot load fir-token-1 tokenizer: " + status.ToString());
+    }
+
+    std::vector<std::unordered_map<int, int>> counts(apps_.size());
+    std::vector<std::size_t> lengths(apps_.size());
+    double totalLength = 0;
+    for (std::size_t i = 0; i < apps_.size(); ++i) {
+        const auto add = [&](const std::string& text) {
+            for (int token : tokenize(text)) {
+                ++counts[i][token];
+                ++lengths[i];
+            }
+        };
+        const auto& app = apps_[i];
+        for (const auto* field : {&app.name, &app.genericName, &app.executable,
+                                  &app.id, &app.description}) {
+            add(*field);
+        }
+        for (const auto& keyword : app.keywords) add(keyword);
+        for (const auto& category : app.categories) add(category);
+        totalLength += lengths[i];
+    }
+
+    const double average = totalLength > 0 ? totalLength / apps_.size() : 1.0;
+    tokenPostings_.clear();
+    for (std::size_t i = 0; i < apps_.size(); ++i) {
+        const double norm = 1.2 * (0.25 + 0.75 * lengths[i] / average);
+        for (const auto& [token, count] : counts[i]) {
+            tokenPostings_[token].emplace_back(count * 2.2 / (count + norm), i);
+        }
+    }
+    for (auto& [token, postings] : tokenPostings_) {
+        const double idf = std::log1p((apps_.size() - postings.size() + 0.5) /
+                                     (postings.size() + 0.5));
+        for (auto& [weight, index] : postings) weight *= idf;
+    }
+    tokenizerReady_ = true;
+}
+
+std::vector<std::pair<float, int>> AppSearcher::tokenizerSearch(const std::string& query) {
+    std::vector<std::pair<float, int>> results;
+    if (query.empty()) return results;
+    if (!tokenizerReady_) indexTokens();
+    const auto tokens = tokenize(query);
+    const std::unordered_set<int> uniqueTokens(tokens.begin(), tokens.end());
+    std::vector<float> scores(apps_.size(), 0.0f);
+    for (int token : uniqueTokens) {
+        const auto it = tokenPostings_.find(token);
+        if (it == tokenPostings_.end()) continue;
+        for (const auto& [weight, index] : it->second) scores[index] += weight;
+    }
+    for (std::size_t i = 0; i < scores.size(); ++i) {
+        if (scores[i] > 0) results.emplace_back(scores[i], i);
+    }
+    std::sort(results.begin(), results.end(), [this](const auto& a, const auto& b) {
+        return a.first != b.first ? a.first > b.first : apps_[a.second].id < apps_[b.second].id;
+    });
+    return results;
 }
 
 float AppSearcher::levenshtein(const std::string& s1, const std::string& s2) {
@@ -189,6 +276,7 @@ static float firchoice(const std::string& s, const std::string& match) {
 
     const int l = std::max(n, m);
 
+    return 1.0f;
 }
 
 

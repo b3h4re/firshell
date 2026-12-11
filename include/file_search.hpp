@@ -1,6 +1,7 @@
 #pragma once
 
 
+#include <sentencepiece_processor.h>
 #include <unordered_map>
 #include <string>
 #include <variant>
@@ -13,7 +14,8 @@ enum class SearchAlgorithms{
     Exact,
     SubString,
     ApproximateSubsequenceMatching,
-    Levenshtein
+    Levenshtein,
+    Tokenizer
 };
 
 
@@ -77,6 +79,13 @@ private:
     static std::string safeString(const std::string& str);
 
     std::vector<ApplicationMetadata> apps_;
+    sentencepiece::SentencePieceProcessor tokenizer_;
+    bool tokenizerReady_ = false;
+    std::unordered_map<int, std::vector<std::pair<float, int>>> tokenPostings_;
+
+    std::vector<int> tokenize(const std::string& text) const;
+    void indexTokens();
+    std::vector<std::pair<float, int>> tokenizerSearch(const std::string& query);
 
     std::vector<std::pair<float, int>> matchVar(const std::string& s, CompVariant comp);
 

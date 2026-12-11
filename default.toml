@@ -1,3 +1,6 @@
+# Options: exact, substring, subsequence, levenshtein, tokenizer
+search_algorithm = "exact"
+
 show_query = true
 show_search_engine = true
 show_commands = true

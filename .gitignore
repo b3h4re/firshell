@@ -3,3 +3,5 @@ build
 result
 .venv
 __pycache__
+data
+models

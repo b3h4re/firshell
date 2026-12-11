@@ -24,7 +24,7 @@ From the repository root:
 - **Nix with flakes**: `nix profile install .` or try it with `nix run .`
 - **Nix without flakes**: `nix-build && ./result/bin/fir`
 
-For a manual build, install a C++20 compiler, CMake, pkg-config, GTK 3, gtkmm 3, gtk-layer-shell, libcurl, nlohmann/json, and toml++. Then run:
+For a manual build, install a C++20 compiler, CMake, pkg-config, GTK 3, gtkmm 3, gtk-layer-shell, libcurl, nlohmann/json, toml++, SentencePiece, and Abseil. Then run:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -35,5 +35,9 @@ cmake --build build
 ## Configuration
 
 Set search engines, suggestions, and the URL opener in `~/.config/firshell/config.toml`. Customize the appearance in `~/.config/firshell/style.css`. Both files are optional. See the [example config](default.toml) and [stylesheet](style.css).
+
+Set the top-level `search_algorithm = "tokenizer"` in your TOML configuration to use
+SentencePiece token search with BM25 ranking. The bundled `fir-token-1` model is
+loaded and the application index cached on the first tokenizer search.
 
 [GPL-3.0-or-later](LICENSE)
