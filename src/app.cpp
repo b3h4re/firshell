@@ -1,4 +1,5 @@
 #include "app/app.hpp"
+#include "file_search.hpp"
 #include <gtkmm/box.h>
 #include <stdexcept>
 
@@ -32,6 +33,20 @@ void FirShellApp::applyConfig(const toml::table& cfg) {
     suggestSearchOptions_ = enabled && suggestions["suggest_search_options"].value_or(true);
     showSearchEngine_ = cfg["show_search_engine"].value_or(true);
     showQuery_ = cfg["show_query"].value_or(true);
+
+    std::string algStr = cfg["search_algorithm"].value_or(std::string("exact"));
+
+    if (algStr == "exact") {
+        selectedAlg_ = SearchAlgorithms::Exact;
+    } else if (algStr == "substring") {
+        selectedAlg_ = SearchAlgorithms::SubString;
+    } else if (algStr == "subsequence") {
+        selectedAlg_ = SearchAlgorithms::ApproximateSubsequenceMatching;
+    } else if (algStr == "levenshtein") {
+        selectedAlg_ = SearchAlgorithms::Levenshtein;
+    } else {
+        selectedAlg_ = SearchAlgorithms::Exact;
+    }
 
     providers_ = {
         {SearchType::OpenSearch, ":g", "Google", "https://google.com/search?q=", "https://suggestqueries.google.com/complete/search?client=firefox&q="},
@@ -360,7 +375,7 @@ void FirShellApp::updateQuery() {
         queryValue_.set_text(input);
         if (!command && !input.empty()) {
             std::vector<std::string> names;
-            for (const auto& [priority, index] : appSearcher_.searchApp(input)) {
+            for (const auto& [priority, index] : appSearcher_.searchApp(input, selectedAlg_)) {
                 if (priority <= 0) {
                     break;
                 }

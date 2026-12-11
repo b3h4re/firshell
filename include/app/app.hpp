@@ -36,6 +36,7 @@ private:
     std::vector<SuggestionRow> suggestionRows_;
     AppSearcher appSearcher_;
     std::vector<int> appMatches_;
+    SearchAlgorithms selectedAlg_;
     std::string typedInput_;
     int selectedRow_ = -1;
     bool applyingSuggestion_ = false;
