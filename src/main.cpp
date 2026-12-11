@@ -1,4 +1,5 @@
 #include "app/app.hpp"
+#include "file_search.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -32,4 +33,18 @@ int main(int argc, char** argv) {
     const auto config = loadConfig();
     firshell::FirShellApp app(argc, argv, config);
     app.run();
+
+    // firshell::AppSearcher searcher{};
+
+    // const auto& apps = searcher.apps();
+
+    // auto res = searcher.searchApp("browser", firshell::SearchAlgorithms::Levenshtein);
+
+    // int count = 0;
+    // for (auto [prio, id] : res) {
+    //     count++;
+    //     std::cout << count << ") " << apps.at(id).name << " - " << prio << "\n";
+    // }
+
+
 }

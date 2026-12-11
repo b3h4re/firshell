@@ -3,6 +3,7 @@
 
 #include <unordered_map>
 #include <string>
+#include <variant>
 #include <vector>
 
 
@@ -65,7 +66,10 @@ public:
     const std::vector<ApplicationMetadata>& apps() const { return apps_; }
 
 private:
-    using Comp = bool(*)(const std::string&, const std::string&);
+    using CompBool = bool(*)(const std::string&, const std::string&);
+    using CompFloat = float(*)(const std::string&, const std::string&);
+
+    using CompVariant = std::variant<CompBool, CompFloat>;
 
     void getApplications();
 
@@ -74,12 +78,15 @@ private:
 
     std::vector<ApplicationMetadata> apps_;
 
-    std::vector<std::pair<float, int>> match(const std::string& s, Comp matchFunc);
+    std::vector<std::pair<float, int>> matchVar(const std::string& s, CompVariant comp);
+
+    std::vector<std::pair<float, int>> match(const std::string& s, CompBool matchFunc);
+    std::vector<std::pair<float, int>> match(const std::string& s, CompFloat matchFunc);
 
     static bool exact(const std::string& s1, const std::string& s2);
     static bool substring(const std::string& s1, const std::string& s2);
     static bool subsequence(const std::string& s1, const std::string& s2);
-    static bool levenshtein(const std::string& s1, const std::string& s2);
+    static float levenshtein(const std::string& s1, const std::string& s2);
 
 };
 

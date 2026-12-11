@@ -6,6 +6,8 @@
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
 #include <glib.h>
+#include <stdexcept>
+#include <variant>
 #include <vector>
 
 namespace firshell {
@@ -118,18 +120,110 @@ std::string AppSearcher::safeString(const std::string& str) {
 
 
 std::vector<std::pair<float, int>> AppSearcher::searchApp(const std::string& query, SearchAlgorithms alg) {
-    Comp toUse = nullptr;
+    std::variant<CompBool, CompFloat> toUse = CompBool(nullptr);
 
     switch (alg) {
         case SearchAlgorithms::Exact: { toUse = AppSearcher::exact; break; }
         case SearchAlgorithms::SubString: { toUse = &AppSearcher::substring; break; }
         case SearchAlgorithms::ApproximateSubsequenceMatching: { toUse = &AppSearcher::subsequence; break; }
-        case SearchAlgorithms::Levenshtein: { toUse = &AppSearcher::exact; break; }
+        case SearchAlgorithms::Levenshtein: { toUse = &AppSearcher::levenshtein; break; }
     }
 
     std::string safeQuery = safeString(query);
 
-    return match(safeQuery, toUse);
+    return matchVar(safeQuery, toUse);
+}
+
+float AppSearcher::levenshtein(const std::string& s1, const std::string& s2) {
+    if (s1.empty() || s2.empty()) {
+        return static_cast<float>(s1.size() + s2.size());
+    }
+    const int n = s1.size();
+    const int m = s2.size();
+
+    std::vector<std::vector<float>> distance(n + 1, std::vector<float>(m + 1));
+    
+    for  (int i = 0; i < n + 1; ++i) {
+        distance[i][0] = static_cast<float>(i);
+    }
+
+    for  (int j = 0; j < m + 1; ++j) {
+        distance[0][j] = static_cast<float>(j);
+    }
+
+    for (int i = 1; i < n + 1; ++i) {
+        for (int j = 1; j < m + 1; ++j) {
+            int cost = (s1.data()[i - 1] == s2.data()[j - 1]) ? 0 : 1;
+
+            distance[i][j] = std::min({
+                distance[i - 1][j] + 1,
+                distance[i][j - 1] + 1,
+                distance[i - 1][j - 1] + cost
+            });
+
+        }
+    }
+
+    return distance[n][m];
+}
+
+std::vector<std::pair<float, int>> AppSearcher::matchVar(const std::string& s, CompVariant comp) {
+    if (std::holds_alternative<CompBool>(comp)) {
+        return match(s, std::get<CompBool>(comp));
+    }
+    if (std::holds_alternative<CompFloat>(comp)) {
+        return match(s, std::get<CompFloat>(comp));
+    }
+
+    throw std::invalid_argument("Unimplemented variant");
+}
+
+std::vector<std::pair<float, int>> AppSearcher::match(const std::string& s, CompFloat matchFunc) {
+    std::vector<std::pair<float, int>> res(apps_.size(), {0.0f, 0});
+    for (size_t i = 0; i < apps_.size(); ++i) {
+        res[i].second = i;
+    }
+    if (matchFunc == nullptr || s.empty()) {
+        return res;
+    }
+
+
+    for (size_t i = 0; i < apps_.size(); ++i) {
+        auto& a = apps_[i];
+        float& prio = res[i].first;
+
+        for (auto& [field, ref] : ApplicationMetadata::mapping) {
+            const auto& value = a.*ref;
+            if (value.empty()) {
+                continue;
+            }
+
+            float dist = matchFunc(safeString(value), s);
+            prio += PriorityTable::get(field) / dist;
+        }
+
+        float nKeywords = static_cast<float>(a.keywords.size());
+
+        for (auto& key : a.keywords) {
+            float dist = 1.0f + matchFunc(key, s);
+            prio += PriorityTable::get("keywords") / nKeywords / dist;
+        }
+
+        float nCategories = static_cast<float>(a.categories.size());
+
+        for (auto& cat : a.categories) {
+            float dist = 1.0f + matchFunc(cat, s);
+            prio += PriorityTable::get("categories") / nCategories / dist;
+        }
+    }
+
+    auto pairCompair = [](std::pair<float, int> a, std::pair<float, int> b) {
+        return a.first > b.first;
+    };
+
+    std::sort(res.begin(), res.end(), pairCompair);
+
+    return res;
 }
 
 
@@ -198,7 +292,7 @@ bool AppSearcher::subsequence(const std::string& s, const std::string& seq) {
 }
 
 
-std::vector<std::pair<float, int>> AppSearcher::match(const std::string& s, Comp matchFunc) {
+std::vector<std::pair<float, int>> AppSearcher::match(const std::string& s, CompBool matchFunc) {
     std::vector<std::pair<float, int>> res(apps_.size(), {0.0f, 0});
     for (size_t i = 0; i < apps_.size(); ++i) {
         res[i].second = i;
