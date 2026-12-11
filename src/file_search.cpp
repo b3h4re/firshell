@@ -123,7 +123,7 @@ std::vector<std::pair<float, int>> AppSearcher::searchApp(const std::string& que
     switch (alg) {
         case SearchAlgorithms::Exact: { toUse = AppSearcher::exact; break; }
         case SearchAlgorithms::SubString: { toUse = &AppSearcher::substring; break; }
-        case SearchAlgorithms::ApproximateSubsequenceMatching: { toUse = &AppSearcher::exact; break; }
+        case SearchAlgorithms::ApproximateSubsequenceMatching: { toUse = &AppSearcher::subsequence; break; }
         case SearchAlgorithms::Levenshtein: { toUse = &AppSearcher::exact; break; }
     }
 
@@ -168,6 +168,29 @@ bool AppSearcher::substring(const std::string& s, const std::string& sub) {
             }
         } else {
             subStringMatch = 0;
+        }
+    }
+
+    return false;
+}
+
+bool AppSearcher::subsequence(const std::string& s, const std::string& seq) {
+    // fin
+    if (s.empty() || seq.empty()) {
+        return true;
+    }
+
+    if (seq.size() > s.size()) {
+        return false;
+    }
+
+    int subStringMatch = 0;
+    for (int i = 0; i < s.size(); ++i) {
+        if (s.data()[i] == seq.data()[subStringMatch]) {
+            subStringMatch++;
+            if (subStringMatch >= seq.size()) {
+                return true;
+            }
         }
     }
 
