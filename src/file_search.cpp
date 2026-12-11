@@ -47,7 +47,9 @@ void AppSearcher::getApplications() {
 
         if (icon) {
             char* str = g_icon_to_string(icon);
-            app.icon = safeString(str);
+            if (str) {
+                app.icon = str;
+            }
             g_free(str);
         }
 

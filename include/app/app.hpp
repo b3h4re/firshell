@@ -29,7 +29,11 @@ private:
 
     sigc::connection debounceTimer_;
     std::shared_ptr<SearchQuery> currentQuery_;
-    std::vector<Gtk::Label*> suggestionRows_;
+    struct SuggestionRow {
+        Gtk::Box* box;
+        Gtk::Label* label;
+    };
+    std::vector<SuggestionRow> suggestionRows_;
     AppSearcher appSearcher_;
     std::vector<int> appMatches_;
     std::string typedInput_;

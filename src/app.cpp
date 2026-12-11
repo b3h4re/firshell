@@ -411,7 +411,7 @@ bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
     }
 
     if (selectedRow_ >= 0) {
-        suggestionRows_[selectedRow_]->get_style_context()->remove_class("selected-suggestion");
+        suggestionRows_[selectedRow_].box->get_style_context()->remove_class("selected-suggestion");
     }
     selectedRow_ += down ? 1 : -1;
     if (selectedRow_ >= static_cast<int>(suggestionRows_.size())) {
@@ -422,18 +422,18 @@ bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
 
     std::string input = typedInput_;
     if (selectedRow_ >= 0) {
-        auto& row = *suggestionRows_[selectedRow_];
-        const auto bounds = row.get_allocation();
+        const auto& row = suggestionRows_[selectedRow_];
+        const auto bounds = row.box->get_allocation();
         suggestionScroll_.get_vadjustment()->clamp_page(bounds.get_y(), bounds.get_y() + bounds.get_height());
-        row.get_style_context()->add_class("selected-suggestion");
+        row.box->get_style_context()->add_class("selected-suggestion");
         if (!appMatches_.empty()) {
             return true;
         }
         if (currentQuery_) {
             // Search completions replace only the query after the command.
-            input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.get_text().raw());
+            input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.label->get_text().raw());
         } else {
-            const auto label = row.get_text().raw();
+            const auto label = row.label->get_text().raw();
             input = label.substr(0, label.find(' ')) + " ";
         }
     }
@@ -484,19 +484,32 @@ void FirShellApp::debounceSuggestions(SearchQuery query) {
 
 void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
     selectedRow_ = -1;
-    for (auto* row : suggestionRows_) {
-        suggestions_.remove(*row);
+    for (const auto& row : suggestionRows_) {
+        suggestions_.remove(*row.box);
     }
     suggestionRows_.clear();
-    for (const auto& result : results) {
-        auto* row = Gtk::manage(new Gtk::Label(result));
-        row->set_xalign(0);
-        row->set_single_line_mode(true);
-        row->set_ellipsize(Pango::ELLIPSIZE_END);
+    for (std::size_t i = 0; i < results.size(); ++i) {
+        auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
         row->get_style_context()->add_class("suggestion-row");
+        if (!appMatches_.empty()) {
+            const auto& iconName = appSearcher_.apps()[appMatches_[i]].icon;
+            GIcon* icon = iconName.empty() ? nullptr : g_icon_new_for_string(iconName.c_str(), nullptr);
+            if (!icon) {
+                icon = g_themed_icon_new("application-x-executable");
+            }
+            auto* image = Gtk::manage(new Gtk::Image());
+            gtk_image_set_from_gicon(image->gobj(), icon, GTK_ICON_SIZE_MENU);
+            g_object_unref(icon);
+            row->pack_start(*image, Gtk::PACK_SHRINK);
+        }
+        auto* label = Gtk::manage(new Gtk::Label(results[i]));
+        label->set_xalign(0);
+        label->set_single_line_mode(true);
+        label->set_ellipsize(Pango::ELLIPSIZE_END);
+        row->pack_start(*label, Gtk::PACK_EXPAND_WIDGET);
         suggestions_.pack_start(*row, Gtk::PACK_SHRINK);
-        suggestionRows_.push_back(row);
-        row->show();
+        suggestionRows_.push_back({row, label});
+        row->show_all();
     }
     suggestionScroll_.get_vadjustment()->set_value(0);
 }
