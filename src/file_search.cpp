@@ -167,6 +167,31 @@ float AppSearcher::levenshtein(const std::string& s1, const std::string& s2) {
     return distance[n][m];
 }
 
+
+static float firchoice(const std::string& s, const std::string& match) {
+    const int n = s.size();
+    const int m = s.size();
+    if (s.empty() || match.empty()) {
+        return 0.0f;
+    }
+
+    std::vector<std::vector<float>> lcs(n + 1, std::vector<float>(m + 1, 0));
+    for (int i = 1; i < n + 1; ++i) {
+        for (int j = 1; j < m + 1; ++j) {
+            if (s.data()[i] == match.data()[j]) {
+                lcs[i][j] = lcs[i-1][j-1] + 1;
+            } else {
+                lcs[i][j] = std::max(lcs[i-1][j], lcs[i][j-1]);
+            }
+        }
+    }
+    float lcsScore = 1 - static_cast<float>(lcs[n][m]) / static_cast<float>(match.size());
+
+    const int l = std::max(n, m);
+
+}
+
+
 std::vector<std::pair<float, int>> AppSearcher::matchVar(const std::string& s, CompVariant comp) {
     if (std::holds_alternative<CompBool>(comp)) {
         return match(s, std::get<CompBool>(comp));

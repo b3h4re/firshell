@@ -87,6 +87,7 @@ private:
     static bool substring(const std::string& s1, const std::string& s2);
     static bool subsequence(const std::string& s1, const std::string& s2);
     static float levenshtein(const std::string& s1, const std::string& s2);
+    static float firchoice(const std::string& s1, const std::string& s2);
 
 };
 
