@@ -1,6 +1,7 @@
 #pragma once
 
 
+#include <functional>
 #include <sentencepiece_processor.h>
 #include <unordered_map>
 #include <string>
@@ -15,7 +16,8 @@ enum class SearchAlgorithms{
     SubString,
     ApproximateSubsequenceMatching,
     Levenshtein,
-    Tokenizer
+    Tokenizer,
+    FirChoice
 };
 
 
@@ -92,11 +94,15 @@ private:
     std::vector<std::pair<float, int>> match(const std::string& s, CompBool matchFunc);
     std::vector<std::pair<float, int>> match(const std::string& s, CompFloat matchFunc);
 
+    std::vector<std::pair<float, int>> matchScores(
+        const std::string& s, const std::function<float(const std::string&, const std::string&)>& score,
+        bool similarity);
+
     static bool exact(const std::string& s1, const std::string& s2);
     static bool substring(const std::string& s1, const std::string& s2);
     static bool subsequence(const std::string& s1, const std::string& s2);
     static float levenshtein(const std::string& s1, const std::string& s2);
-    static float firchoice(const std::string& s1, const std::string& s2);
+    float firchoice(const std::string& s1, const std::string& s2);
 
 };
 

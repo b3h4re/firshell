@@ -1,5 +1,5 @@
-# Options: exact, substring, subsequence, levenshtein, tokenizer
-search_algorithm = "exact"
+# Options: exact, substring, subsequence, levenshtein, tokenizer, firchoice
+search_algorithm = "firchoice"
 
 show_query = true
 show_search_engine = true

@@ -125,6 +125,11 @@ std::vector<std::pair<float, int>> AppSearcher::searchApp(const std::string& que
     std::variant<CompBool, CompFloat> toUse = CompBool(nullptr);
 
     switch (alg) {
+        case SearchAlgorithms::FirChoice:
+            if (!query.empty() && !tokenizerReady_) indexTokens();
+            return matchScores(safeString(query), [this](const auto& value, const auto& text) {
+                return firchoice(value, text);
+            }, true);
         case SearchAlgorithms::Tokenizer: return tokenizerSearch(query);
         case SearchAlgorithms::Exact: { toUse = AppSearcher::exact; break; }
         case SearchAlgorithms::SubString: { toUse = &AppSearcher::substring; break; }
@@ -255,30 +260,42 @@ float AppSearcher::levenshtein(const std::string& s1, const std::string& s2) {
 }
 
 
-static float firchoice(const std::string& s, const std::string& match) {
-    const int n = s.size();
-    const int m = s.size();
-    if (s.empty() || match.empty()) {
-        return 0.0f;
-    }
+float AppSearcher::firchoice(const std::string& s, const std::string& query) {
+    if (s.empty() || query.empty()) return 0.0f;
 
-    std::vector<std::vector<float>> lcs(n + 1, std::vector<float>(m + 1, 0));
-    for (int i = 1; i < n + 1; ++i) {
-        for (int j = 1; j < m + 1; ++j) {
-            if (s.data()[i] == match.data()[j]) {
-                lcs[i][j] = lcs[i-1][j-1] + 1;
-            } else {
-                lcs[i][j] = std::max(lcs[i-1][j], lcs[i][j-1]);
-            }
+    const std::size_t n = s.size();
+    const std::size_t m = query.size();
+    std::vector<std::size_t> lcs(m + 1, 0);
+    for (std::size_t i = 1; i <= n; ++i) {
+        std::size_t diagonal = 0;
+        for (std::size_t j = 1; j <= m; ++j) {
+            const auto previous = lcs[j];
+            lcs[j] = s[i - 1] == query[j - 1]
+                ? diagonal + 1 : std::max(lcs[j], lcs[j - 1]);
+            diagonal = previous;
         }
     }
-    float lcsScore = 1 - static_cast<float>(lcs[n][m]) / static_cast<float>(match.size());
+    // Query coverage retains the existing LCS metric, expressed as similarity.
+    const float lcsScore = static_cast<float>(lcs[m]) / m;
+    const float levenshteinScore = 1.0f - levenshtein(s, query) / std::max(n, m);
 
-    const int l = std::max(n, m);
+    const auto valueTokens = tokenize(s);
+    const auto queryTokens = tokenize(query);
+    const std::unordered_set<int> valueSet(valueTokens.begin(), valueTokens.end());
+    const std::unordered_set<int> querySet(queryTokens.begin(), queryTokens.end());
+    std::size_t overlap = 0;
+    for (int token : querySet) overlap += valueSet.count(token);
+    const float tokenScore = querySet.empty() ? 0.0f
+        : static_cast<float>(overlap) / querySet.size();
 
-    return 1.0f;
+    // All components are in [0, 1]; larger scores are better.
+    constexpr float lcsWeight = 1.0f / 2.0f;
+    constexpr float tokenizerWeight = 1.0f;
+    constexpr float levenshteinWeight = 1.0f / 3.0f;
+    return (lcsWeight * lcsScore + tokenizerWeight * tokenScore
+        + levenshteinWeight * levenshteinScore)
+        / (lcsWeight + tokenizerWeight + levenshteinWeight);
 }
-
 
 std::vector<std::pair<float, int>> AppSearcher::matchVar(const std::string& s, CompVariant comp) {
     if (std::holds_alternative<CompBool>(comp)) {
@@ -292,6 +309,13 @@ std::vector<std::pair<float, int>> AppSearcher::matchVar(const std::string& s, C
 }
 
 std::vector<std::pair<float, int>> AppSearcher::match(const std::string& s, CompFloat matchFunc) {
+    return matchScores(s, matchFunc, false);
+}
+
+std::vector<std::pair<float, int>> AppSearcher::matchScores(
+    const std::string& s,
+    const std::function<float(const std::string&, const std::string&)>& matchFunc,
+    bool similarity) {
     std::vector<std::pair<float, int>> res(apps_.size(), {0.0f, 0});
     for (size_t i = 0; i < apps_.size(); ++i) {
         res[i].second = i;
@@ -312,21 +336,41 @@ std::vector<std::pair<float, int>> AppSearcher::match(const std::string& s, Comp
             }
 
             float dist = matchFunc(safeString(value), s);
-            prio += PriorityTable::get(field) / dist;
+            // FirChoice must recognize an app's purpose as well as its name.
+            float weight = PriorityTable::get(field);
+            if (similarity && field == "genericName") weight = 8.0f;
+            if (similarity && field == "description") weight = 3.0f;
+            prio += weight * (similarity ? dist : 1.0f / dist);
         }
 
         float nKeywords = static_cast<float>(a.keywords.size());
+        float bestKeyword = 0.0f;
+        float bestCategory = 0.0f;
 
         for (auto& key : a.keywords) {
-            float dist = 1.0f + matchFunc(key, s);
-            prio += PriorityTable::get("keywords") / nKeywords / dist;
+            const float score = matchFunc(key, s);
+            if (similarity) {
+                bestKeyword = std::max(bestKeyword, score);
+                continue;
+            }
+            prio += PriorityTable::get("keywords") / nKeywords
+                * (similarity ? score : 1.0f / (1.0f + score));
         }
 
         float nCategories = static_cast<float>(a.categories.size());
 
         for (auto& cat : a.categories) {
-            float dist = 1.0f + matchFunc(cat, s);
-            prio += PriorityTable::get("categories") / nCategories / dist;
+            const float score = matchFunc(cat, s);
+            if (similarity) {
+                bestCategory = std::max(bestCategory, score);
+                continue;
+            }
+            prio += PriorityTable::get("categories") / nCategories
+                * (similarity ? score : 1.0f / (1.0f + score));
+        }
+        if (similarity) {
+            // Extra unrelated tags should not dilute a strong purpose match.
+            prio += 8.0f * bestKeyword + 6.0f * bestCategory;
         }
     }
 

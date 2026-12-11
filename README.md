@@ -40,4 +40,10 @@ Set the top-level `search_algorithm = "tokenizer"` in your TOML configuration to
 SentencePiece token search with BM25 ranking. The bundled `fir-token-1` model is
 loaded and the application index cached on the first tokenizer search.
 
+Use `search_algorithm = "firchoice"` for a normalized weighted sum of LCS query coverage,
+SentencePiece token query coverage, and Levenshtein similarity (weights 0.5, 1,
+and 1/3). FirChoice gives generic names, descriptions, keywords, and categories
+more influence so purpose queries such as `browser` surface web browsers.
+Keywords and categories use their best match, so extra tags do not dilute relevance.
+
 [GPL-3.0-or-later](LICENSE)

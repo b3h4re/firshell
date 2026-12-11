@@ -42,6 +42,8 @@ void FirShellApp::applyConfig(const toml::table& cfg) {
         selectedAlg_ = SearchAlgorithms::SubString;
     } else if (algStr == "subsequence") {
         selectedAlg_ = SearchAlgorithms::ApproximateSubsequenceMatching;
+    } else if (algStr == "firchoice") {
+        selectedAlg_ = SearchAlgorithms::FirChoice;
     } else if (algStr == "tokenizer") {
         selectedAlg_ = SearchAlgorithms::Tokenizer;
     } else if (algStr == "levenshtein") {
