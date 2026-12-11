@@ -1,3 +1,10 @@
 build
 .cache
 result
+.venv
+__pycache__
+data
+models
+
+tokenizer/benchmark-results.json
+tokenizer/queries_llm.jsonl

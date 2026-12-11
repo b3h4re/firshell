@@ -1,8 +1,10 @@
 #include "app/app.hpp"
+#include "file_search.hpp"
 #include <gtkmm/box.h>
 #include <stdexcept>
 
 #include <gio/gio.h>
+#include <gio/gdesktopappinfo.h>
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -31,6 +33,24 @@ void FirShellApp::applyConfig(const toml::table& cfg) {
     suggestSearchOptions_ = enabled && suggestions["suggest_search_options"].value_or(true);
     showSearchEngine_ = cfg["show_search_engine"].value_or(true);
     showQuery_ = cfg["show_query"].value_or(true);
+
+    std::string algStr = cfg["search_algorithm"].value_or(std::string("exact"));
+
+    if (algStr == "exact") {
+        selectedAlg_ = SearchAlgorithms::Exact;
+    } else if (algStr == "substring") {
+        selectedAlg_ = SearchAlgorithms::SubString;
+    } else if (algStr == "subsequence") {
+        selectedAlg_ = SearchAlgorithms::ApproximateSubsequenceMatching;
+    } else if (algStr == "firchoice") {
+        selectedAlg_ = SearchAlgorithms::FirChoice;
+    } else if (algStr == "tokenizer") {
+        selectedAlg_ = SearchAlgorithms::Tokenizer;
+    } else if (algStr == "levenshtein") {
+        selectedAlg_ = SearchAlgorithms::Levenshtein;
+    } else {
+        selectedAlg_ = SearchAlgorithms::Exact;
+    }
 
     providers_ = {
         {SearchType::OpenSearch, ":g", "Google", "https://google.com/search?q=", "https://suggestqueries.google.com/complete/search?client=firefox&q="},
@@ -135,21 +155,18 @@ void FirShellApp::setupWindow() {
     }
 
     // Search input
-    entry_.set_placeholder_text("Search or enter URL...");
+    entry_.set_placeholder_text("Search applications or enter a command...");
 
     entry_.signal_changed().connect(sigc::mem_fun(*this, &FirShellApp::updateQuery));
     entry_.signal_activate().connect(sigc::mem_fun(*this, &FirShellApp::executeQuery));
     entry_.signal_key_press_event().connect(sigc::mem_fun(*this, &FirShellApp::navigateSuggestions), false);
     root_.pack_start(entry_, Gtk::PACK_SHRINK);
 
-    for (auto& row : suggestionRows_) {
-        row.set_xalign(0);
-        row.get_style_context()->add_class("suggestion-row");
-        row.set_single_line_mode(true);
-        suggestions_.pack_start(row, Gtk::PACK_SHRINK);
-    }
     if (suggestCommands_ || suggestSearchOptions_) {
-        root_.pack_start(suggestions_, Gtk::PACK_SHRINK);
+        suggestionScroll_.set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+        suggestionScroll_.set_min_content_height(145);
+        suggestionScroll_.add(suggestions_);
+        root_.pack_end(suggestionScroll_, Gtk::PACK_SHRINK);
     }
 
     // Separator
@@ -192,13 +209,6 @@ void FirShellApp::setupWindow() {
 
     root_.pack_start(url_, Gtk::PACK_SHRINK);
 
-    // Action button
-    Gtk::Button copyButton("Copy generated URL");
-    root_.pack_start(copyButton, Gtk::PACK_SHRINK);
-
-    copyButton.signal_clicked().connect([&]() {
-        Gtk::Clipboard::get()->set_text(url_.get_text());
-    });
 
     // Escape
     window_.signal_key_press_event().connect(
@@ -264,6 +274,29 @@ void FirShellApp::run() {
 
 void FirShellApp::executeQuery() {
     debounceTimer_.disconnect();
+    if (!appMatches_.empty()) {
+        const auto index = appMatches_[selectedRow_ >= 0 ? selectedRow_ : 0];
+        const auto& app = appSearcher_.apps()[index];
+        auto* desktop = g_desktop_app_info_new(app.id.c_str());
+        if (!desktop) {
+            g_warning("Could not find desktop entry %s", app.id.c_str());
+            return;
+        }
+        GError* error = nullptr;
+        const auto flags = static_cast<GSpawnFlags>(
+            G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL);
+        const bool launched = g_desktop_app_info_launch_uris_as_manager(
+            desktop, nullptr, nullptr, flags, nullptr, nullptr, nullptr, nullptr, &error);
+        g_object_unref(desktop);
+        if (!launched) {
+            g_warning("Could not launch %s: %s", app.name.c_str(), error->message);
+            g_error_free(error);
+            return;
+        }
+        window_.close();
+        gtkApp_->quit();
+        return;
+    }
     const auto url = url_.get_text();
     if (url.empty() || queryValue_.get_text().empty()) {
         return;
@@ -299,7 +332,10 @@ void FirShellApp::updateQuery() {
         typedInput_ = input;
     }
     std::string query = input;
-    const SearchEngine* selected = &providers_.front();
+    const SearchEngine* selected = nullptr;
+    appMatches_.clear();
+    url_.set_text("");
+    url_.set_visible(false);
 
     if (input.starts_with(':')) {
         const auto end = input.find_first_of(" \t");
@@ -320,6 +356,7 @@ void FirShellApp::updateQuery() {
         }
         if (keyword == ":u") {
             query = start == std::string::npos ? "" : input.substr(start);
+            url_.show();
             engineValue_.set_text("URL");
             queryValue_.set_text(query);
             url_.set_text(!query.empty() && !g_uri_peek_scheme(query.c_str())
@@ -336,7 +373,28 @@ void FirShellApp::updateQuery() {
         }
     }
 
-    if (suggestSearchOptions_ && !applyingSuggestion_ && suggestionCount_ == 0 && !query.empty()) {
+    if (!selected) {
+        const bool command = input.starts_with(':');
+        engineValue_.set_text(command ? "Command" : "Applications");
+        queryValue_.set_text(input);
+        if (!command && !input.empty()) {
+            std::vector<std::string> names;
+            for (const auto& [priority, index] : appSearcher_.searchApp(input, selectedAlg_)) {
+                if (priority <= 0) {
+                    break;
+                }
+                appMatches_.push_back(index);
+                if (suggestSearchOptions_) {
+                    names.push_back(appSearcher_.apps()[index].name);
+                }
+            }
+            showSuggestions(names);
+        }
+        return;
+    }
+
+    url_.show();
+    if (suggestSearchOptions_ && !applyingSuggestion_ && suggestionRows_.empty() && !query.empty()) {
         debounceSuggestions({selected->type, query, selected->suggestionsUrl});
     }
     // Encode the query for use inside a URL
@@ -353,13 +411,13 @@ void FirShellApp::updateQuery() {
 
 
 bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
-    if (suggestionCount_ == 0 ||
+    if (suggestionRows_.empty() ||
         (event->state & gtk_accelerator_get_default_mod_mask())) {
         return false;
     }
 
     if (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter) {
-        if (selectedRow_ >= 0) {
+        if (selectedRow_ >= 0 && appMatches_.empty()) {
             showSuggestions({});
         }
         return false;
@@ -372,28 +430,37 @@ bool FirShellApp::navigateSuggestions(GdkEventKey* event) {
     }
 
     if (selectedRow_ >= 0) {
-        suggestionRows_[selectedRow_].get_style_context()->remove_class("selected-suggestion");
+        suggestionRows_[selectedRow_].box->get_style_context()->remove_class("selected-suggestion");
     }
     selectedRow_ += down ? 1 : -1;
-    if (selectedRow_ >= suggestionCount_) {
+    if (selectedRow_ >= static_cast<int>(suggestionRows_.size())) {
         selectedRow_ = -1;
     } else if (selectedRow_ < -1) {
-        selectedRow_ = suggestionCount_ - 1;
+        selectedRow_ = static_cast<int>(suggestionRows_.size()) - 1;
     }
 
     std::string input = typedInput_;
     if (selectedRow_ >= 0) {
-        auto& row = suggestionRows_[selectedRow_];
-        row.get_style_context()->add_class("selected-suggestion");
+        const auto& row = suggestionRows_[selectedRow_];
+        const auto bounds = row.box->get_allocation();
+        suggestionScroll_.get_vadjustment()->clamp_page(bounds.get_y(), bounds.get_y() + bounds.get_height());
+        row.box->get_style_context()->add_class("selected-suggestion");
+        if (!appMatches_.empty()) {
+            return true;
+        }
         if (currentQuery_) {
             // Search completions replace only the query after the command.
-            input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.get_text().raw());
+            input.replace(input.size() - currentQuery_->text.size(), std::string::npos, row.label->get_text().raw());
         } else {
-            const auto label = row.get_text().raw();
+            const auto label = row.label->get_text().raw();
             input = label.substr(0, label.find(' ')) + " ";
         }
     }
 
+    if (selectedRow_ < 0 && !appMatches_.empty()) {
+        suggestionScroll_.get_vadjustment()->set_value(0);
+        return true;
+    }
     applyingSuggestion_ = true;
     entry_.set_text(input);
     entry_.set_position(-1);
@@ -435,13 +502,42 @@ void FirShellApp::debounceSuggestions(SearchQuery query) {
 }
 
 void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
-    const auto count = std::min(results.size(), suggestionRows_.size());
-    suggestionCount_ = static_cast<int>(count);
     selectedRow_ = -1;
-    for (std::size_t i = 0; i < suggestionRows_.size(); ++i) {
-        suggestionRows_[i].get_style_context()->remove_class("selected-suggestion");
-        suggestionRows_[i].set_text(i < count ? results[i] : "");
+    for (const auto& row : suggestionRows_) {
+        suggestions_.remove(*row.box);
     }
+    suggestionRows_.clear();
+    for (std::size_t i = 0; i < results.size(); ++i) {
+        auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+        row->get_style_context()->add_class("suggestion-row");
+        auto* label = Gtk::manage(new Gtk::Label(results[i]));
+        label->set_xalign(0);
+        label->set_single_line_mode(true);
+        label->set_ellipsize(Pango::ELLIPSIZE_END);
+        if (!appMatches_.empty()) {
+            const auto& iconName = appSearcher_.apps()[appMatches_[i]].icon;
+            GIcon* icon = iconName.empty() ? nullptr : g_icon_new_for_string(iconName.c_str(), nullptr);
+            if (!icon) {
+                icon = g_themed_icon_new("application-x-executable");
+            }
+            auto* image = Gtk::manage(new Gtk::Image());
+            gtk_image_set_from_gicon(image->gobj(), icon, GTK_ICON_SIZE_MENU);
+            g_object_unref(icon);
+            row->pack_start(*image, Gtk::PACK_SHRINK);
+            auto sizeIconToText = [label, image]() {
+                int height = 0;
+                pango_layout_get_pixel_size(gtk_label_get_layout(label->gobj()), nullptr, &height);
+                image->set_pixel_size(std::max(1, height));
+            };
+            label->signal_style_updated().connect(sigc::track_obj(sizeIconToText, *image));
+            sizeIconToText();
+        }
+        row->pack_start(*label, Gtk::PACK_EXPAND_WIDGET);
+        suggestions_.pack_start(*row, Gtk::PACK_SHRINK);
+        suggestionRows_.push_back({row, label});
+        row->show_all();
+    }
+    suggestionScroll_.get_vadjustment()->set_value(0);
 }
 
 }

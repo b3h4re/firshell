@@ -1,8 +1,9 @@
 #pragma once
 
 #include "provider.hpp"
+#include "file_search.hpp"
 #include <toml++/toml.hpp>
-#include <array>
+#include <vector>
 #include <memory>
 #include <gtkmm.h>
 #include <gtk-layer-shell.h>
@@ -28,10 +29,16 @@ private:
 
     sigc::connection debounceTimer_;
     std::shared_ptr<SearchQuery> currentQuery_;
-    std::array<Gtk::Label, 5> suggestionRows_;
+    struct SuggestionRow {
+        Gtk::Box* box;
+        Gtk::Label* label;
+    };
+    std::vector<SuggestionRow> suggestionRows_;
+    AppSearcher appSearcher_;
+    std::vector<int> appMatches_;
+    SearchAlgorithms selectedAlg_;
     std::string typedInput_;
     int selectedRow_ = -1;
-    int suggestionCount_ = 0;
     bool applyingSuggestion_ = false;
     bool showCommands_ = true;
     bool suggestCommands_ = true;
@@ -39,6 +46,7 @@ private:
     bool showSearchEngine_ = true;
     bool showQuery_ = true;
     Gtk::Entry entry_;
+    Gtk::ScrolledWindow suggestionScroll_;
     Gtk::Box suggestions_{Gtk::ORIENTATION_VERTICAL, 4};
     Gtk::FlowBox engines_;
     Gtk::Box root_;

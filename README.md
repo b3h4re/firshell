@@ -4,11 +4,12 @@
 
 https://github.com/user-attachments/assets/37508b32-3550-4f75-aeee-1800e9b6ba62
 
-A keyboard-driven web search launcher for Wayland. Run `fir`, type a query, and press **Enter** to open it in your browser. Requires a compositor with layer-shell support.
+A keyboard-driven application and web search launcher for Wayland. Run `fir`, type to find an installed application, and press **Enter** to launch the selected or highest-ranked match. Requires a compositor with layer-shell support.
 
 | Input | Action |
 | --- | --- |
-| `linux audio` | Search with the first configured engine |
+| `fire` | Find matching installed applications |
+| `:g linux audio` | Search Google |
 | `:gh waybar` | Search GitHub |
 | `:u example.org` | Open a URL |
 | `:` | Show matching commands |
@@ -23,7 +24,7 @@ From the repository root:
 - **Nix with flakes**: `nix profile install .` or try it with `nix run .`
 - **Nix without flakes**: `nix-build && ./result/bin/fir`
 
-For a manual build, install a C++20 compiler, CMake, pkg-config, GTK 3, gtkmm 3, gtk-layer-shell, libcurl, nlohmann/json, and toml++. Then run:
+For a manual build, install a C++20 compiler, CMake, pkg-config, GTK 3, gtkmm 3, gtk-layer-shell, libcurl, nlohmann/json, toml++, SentencePiece, and Abseil. Then run:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -34,5 +35,15 @@ cmake --build build
 ## Configuration
 
 Set search engines, suggestions, and the URL opener in `~/.config/firshell/config.toml`. Customize the appearance in `~/.config/firshell/style.css`. Both files are optional. See the [example config](default.toml) and [stylesheet](style.css).
+
+Set the top-level `search_algorithm = "tokenizer"` in your TOML configuration to use
+SentencePiece token search with BM25 ranking. The bundled `fir-token-1` model is
+loaded and the application index cached on the first tokenizer search.
+
+Use `search_algorithm = "firchoice"` for a normalized weighted sum of LCS query coverage,
+SentencePiece token query coverage, and Levenshtein similarity (weights 0.5, 1,
+and 1/3). FirChoice gives generic names, descriptions, keywords, and categories
+more influence so purpose queries such as `browser` surface web browsers.
+Keywords and categories use their best match, so extra tags do not dilute relevance.
 
 [GPL-3.0-or-later](LICENSE)
