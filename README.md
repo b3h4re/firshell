@@ -2,7 +2,7 @@
 
 > ** AI Disclosure ** - Ai has been used for writing code but is not responsible for design decisions.
 
-https://github.com/user-attachments/assets/37508b32-3550-4f75-aeee-1800e9b6ba62
+https://github.com/user-attachments/assets/111e5b07-acd7-4282-9d10-ea68498c7ca4
 
 A keyboard-driven application and web search launcher for Wayland. Run `fir`, type to find an installed application, and press **Enter** to launch the selected or highest-ranked match. Requires a compositor with layer-shell support.
 
