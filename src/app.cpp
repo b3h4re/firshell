@@ -267,6 +267,27 @@ void FirShellApp::run() {
     updateQuery();
     entry_.grab_focus();
 
+    catalogReady_.connect([this] {
+        try {
+            appSearcher_ = catalogWorker_.get();
+        } catch (const std::exception& error) {
+            g_warning("Could not load application catalog: %s", error.what());
+            return;
+        }
+        if (!entry_.get_text().raw().starts_with(':')) {
+            updateQuery();
+        }
+    });
+    catalogWorker_ = std::async(std::launch::async, [this] {
+        try {
+            auto catalog = std::make_unique<AppSearcher>();
+            catalogReady_.emit();
+            return catalog;
+        } catch (...) {
+            catalogReady_.emit();
+            throw;
+        }
+    });
     gtkApp_->run(window_);
     debounceTimer_.disconnect();
     currentQuery_.reset();
@@ -276,7 +297,7 @@ void FirShellApp::executeQuery() {
     debounceTimer_.disconnect();
     if (!appMatches_.empty()) {
         const auto index = appMatches_[selectedRow_ >= 0 ? selectedRow_ : 0];
-        const auto& app = appSearcher_.apps()[index];
+        const auto& app = appSearcher_->apps()[index];
         auto* desktop = g_desktop_app_info_new(app.id.c_str());
         if (!desktop) {
             g_warning("Could not find desktop entry %s", app.id.c_str());
@@ -377,16 +398,33 @@ void FirShellApp::updateQuery() {
         const bool command = input.starts_with(':');
         engineValue_.set_text(command ? "Command" : "Applications");
         queryValue_.set_text(input);
-        if (!command && !input.empty()) {
-            std::vector<std::string> names;
-            for (const auto& [priority, index] : appSearcher_.searchApp(input, selectedAlg_)) {
+        if (command || !appSearcher_) {
+            return;
+        }
+        const auto& apps = appSearcher_->apps();
+        if (input.empty()) {
+            if (!suggestSearchOptions_) {
+                return;
+            }
+            for (std::size_t i = 0; i < apps.size(); ++i) {
+                appMatches_.push_back(static_cast<int>(i));
+            }
+            std::stable_sort(appMatches_.begin(), appMatches_.end(), [&](int a, int b) {
+                return apps[a].name < apps[b].name;
+            });
+        } else {
+            for (const auto& [priority, index] : appSearcher_->searchApp(input, selectedAlg_)) {
                 if (priority <= 0) {
                     break;
                 }
                 appMatches_.push_back(index);
-                if (suggestSearchOptions_) {
-                    names.push_back(appSearcher_.apps()[index].name);
-                }
+            }
+        }
+        if (suggestSearchOptions_) {
+            std::vector<std::string> names;
+            names.reserve(appMatches_.size());
+            for (int index : appMatches_) {
+                names.push_back(apps[index].name);
             }
             showSuggestions(names);
         }
@@ -530,7 +568,7 @@ void FirShellApp::showSuggestions(const std::vector<std::string>& results) {
         label->set_single_line_mode(true);
         label->set_ellipsize(Pango::ELLIPSIZE_END);
         if (!appMatches_.empty()) {
-            const auto& iconName = appSearcher_.apps()[appMatches_[i]].icon;
+            const auto& iconName = appSearcher_->apps()[appMatches_[i]].icon;
             GIcon* icon = iconName.empty() ? nullptr : g_icon_new_for_string(iconName.c_str(), nullptr);
             if (!icon) {
                 icon = g_themed_icon_new("application-x-executable");

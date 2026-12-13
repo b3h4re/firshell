@@ -6,6 +6,8 @@
 #include <vector>
 #include <unordered_map>
 #include <memory>
+#include <future>
+#include <glibmm/dispatcher.h>
 #include <gtkmm.h>
 #include <gtk-layer-shell.h>
 #include <gtkmm/application.h>
@@ -38,7 +40,9 @@ private:
     std::vector<SuggestionRow> suggestionRows_;
     std::unordered_map<int, SuggestionRow> appRows_;
     std::vector<SuggestionRow> textRows_;
-    AppSearcher appSearcher_;
+    std::unique_ptr<AppSearcher> appSearcher_;
+    Glib::Dispatcher catalogReady_;
+    std::future<std::unique_ptr<AppSearcher>> catalogWorker_;
     std::vector<int> appMatches_;
     SearchAlgorithms selectedAlg_;
     std::string typedInput_;
