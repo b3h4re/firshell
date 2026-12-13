@@ -20,6 +20,10 @@ AppSearcher::AppSearcher() {
 }
 
 void AppSearcher::getApplications() {
+    firChoiceCache_.clear();
+    firChoiceReady_ = false;
+    tokenPostings_.clear();
+    tokenizerReady_ = false;
     apps_.clear();
     apps_.resize(0);
 
@@ -126,10 +130,7 @@ std::vector<std::pair<float, int>> AppSearcher::searchApp(const std::string& que
 
     switch (alg) {
         case SearchAlgorithms::FirChoice:
-            if (!query.empty() && !tokenizerReady_) indexTokens();
-            return matchScores(safeString(query), [this](const auto& value, const auto& text) {
-                return firchoice(value, text);
-            }, true);
+            return firChoiceSearch(query);
         case SearchAlgorithms::Tokenizer: return tokenizerSearch(query);
         case SearchAlgorithms::Exact: { toUse = AppSearcher::exact; break; }
         case SearchAlgorithms::SubString: { toUse = &AppSearcher::substring; break; }
@@ -160,7 +161,8 @@ std::vector<int> AppSearcher::tokenize(const std::string& text) const {
     return tokens;
 }
 
-void AppSearcher::indexTokens() {
+void AppSearcher::loadTokenizer() {
+    if (tokenizerModelReady_) return;
     auto status = tokenizer_.Load(FIR_TOKENIZER_MODEL);
     if (!status.ok()) {
         status = tokenizer_.Load(FIR_TOKENIZER_SOURCE_MODEL);
@@ -168,7 +170,11 @@ void AppSearcher::indexTokens() {
     if (!status.ok()) {
         throw std::runtime_error("Cannot load fir-token-1 tokenizer: " + status.ToString());
     }
+    tokenizerModelReady_ = true;
+}
 
+void AppSearcher::indexTokens() {
+    loadTokenizer();
     std::vector<std::unordered_map<int, int>> counts(apps_.size());
     std::vector<std::size_t> lengths(apps_.size());
     double totalLength = 0;
@@ -230,61 +236,114 @@ float AppSearcher::levenshtein(const std::string& s1, const std::string& s2) {
     if (s1.empty() || s2.empty()) {
         return static_cast<float>(s1.size() + s2.size());
     }
-    const int n = s1.size();
-    const int m = s2.size();
+    const auto& longer = s1.size() >= s2.size() ? s1 : s2;
+    const auto& shorter = s1.size() >= s2.size() ? s2 : s1;
+    const std::size_t m = shorter.size();
 
-    std::vector<std::vector<float>> distance(n + 1, std::vector<float>(m + 1));
-    
-    for  (int i = 0; i < n + 1; ++i) {
-        distance[i][0] = static_cast<float>(i);
-    }
+    // Retain scratch capacity between comparisons without sharing it across threads.
+    thread_local std::vector<std::size_t> previous;
+    thread_local std::vector<std::size_t> current;
+    previous.resize(m + 1);
+    current.resize(m + 1);
+    for (std::size_t j = 0; j <= m; ++j) previous[j] = j;
 
-    for  (int j = 0; j < m + 1; ++j) {
-        distance[0][j] = static_cast<float>(j);
-    }
-
-    for (int i = 1; i < n + 1; ++i) {
-        for (int j = 1; j < m + 1; ++j) {
-            int cost = (s1.data()[i - 1] == s2.data()[j - 1]) ? 0 : 1;
-
-            distance[i][j] = std::min({
-                distance[i - 1][j] + 1,
-                distance[i][j - 1] + 1,
-                distance[i - 1][j - 1] + cost
-            });
-
+    for (std::size_t i = 1; i <= longer.size(); ++i) {
+        current[0] = i;
+        for (std::size_t j = 1; j <= m; ++j) {
+            const std::size_t cost = longer[i - 1] == shorter[j - 1] ? 0 : 1;
+            current[j] = std::min({previous[j] + 1, current[j - 1] + 1,
+                                   previous[j - 1] + cost});
         }
+        previous.swap(current);
     }
 
-    return distance[n][m];
+    return static_cast<float>(previous[m]);
 }
 
 
-float AppSearcher::firchoice(const std::string& s, const std::string& query) {
+void AppSearcher::cacheFirChoice() {
+    loadTokenizer();
+    std::vector<FirChoiceApplication> cache;
+    cache.reserve(apps_.size());
+    const auto makeField = [this](std::string text, float weight = 0.0f) {
+        const auto tokens = tokenize(text);
+        return FirChoiceField{std::move(text), {tokens.begin(), tokens.end()}, weight};
+    };
+    for (const auto& app : apps_) {
+        FirChoiceApplication cached;
+        for (const auto& [field, ref] : ApplicationMetadata::mapping) {
+            const auto& value = app.*ref;
+            if (value.empty()) continue;
+            float weight = PriorityTable::get(field);
+            if (field == "genericName") weight = 8.0f;
+            if (field == "description") weight = 3.0f;
+            cached.fields.push_back(makeField(safeString(value), weight));
+        }
+        // These are already normalized when application metadata is loaded.
+        for (const auto& keyword : app.keywords) cached.keywords.push_back(makeField(keyword));
+        for (const auto& category : app.categories) cached.categories.push_back(makeField(category));
+        cache.push_back(std::move(cached));
+    }
+    firChoiceCache_ = std::move(cache);
+    firChoiceReady_ = true;
+}
+
+std::vector<std::pair<float, int>> AppSearcher::firChoiceSearch(const std::string& query) {
+    std::vector<std::pair<float, int>> results(apps_.size(), {0.0f, 0});
+    for (std::size_t i = 0; i < apps_.size(); ++i) results[i].second = i;
+    if (query.empty()) return results;
+    if (!firChoiceReady_) cacheFirChoice();
+    const auto text = safeString(query);
+    const auto tokens = tokenize(text);
+    const std::unordered_set<int> queryTokens(tokens.begin(), tokens.end());
+    for (std::size_t i = 0; i < firChoiceCache_.size(); ++i) {
+        const auto& app = firChoiceCache_[i];
+        auto& score = results[i].first;
+        for (const auto& field : app.fields) {
+            score += field.weight * firchoice(field, text, queryTokens);
+        }
+        float bestKeyword = 0.0f;
+        float bestCategory = 0.0f;
+        for (const auto& field : app.keywords) {
+            bestKeyword = std::max(bestKeyword, firchoice(field, text, queryTokens));
+        }
+        for (const auto& field : app.categories) {
+            bestCategory = std::max(bestCategory, firchoice(field, text, queryTokens));
+        }
+        score += 8.0f * bestKeyword + 6.0f * bestCategory;
+    }
+    std::sort(results.begin(), results.end(), [](const auto& a, const auto& b) {
+        return a.first > b.first;
+    });
+    return results;
+}
+
+float AppSearcher::firchoice(const FirChoiceField& field, const std::string& query,
+                            const std::unordered_set<int>& querySet) {
+    const auto& s = field.text;
     if (s.empty() || query.empty()) return 0.0f;
 
     const std::size_t n = s.size();
     const std::size_t m = query.size();
-    std::vector<std::size_t> lcs(m + 1, 0);
-    for (std::size_t i = 1; i <= n; ++i) {
+    const auto& longer = n >= m ? s : query;
+    const auto& shorter = n >= m ? query : s;
+    thread_local std::vector<std::size_t> lcs;
+    lcs.assign(shorter.size() + 1, 0);
+    for (std::size_t i = 1; i <= longer.size(); ++i) {
         std::size_t diagonal = 0;
-        for (std::size_t j = 1; j <= m; ++j) {
+        for (std::size_t j = 1; j <= shorter.size(); ++j) {
             const auto previous = lcs[j];
-            lcs[j] = s[i - 1] == query[j - 1]
+            lcs[j] = longer[i - 1] == shorter[j - 1]
                 ? diagonal + 1 : std::max(lcs[j], lcs[j - 1]);
             diagonal = previous;
         }
     }
     // Query coverage retains the existing LCS metric, expressed as similarity.
-    const float lcsScore = static_cast<float>(lcs[m]) / m;
+    const float lcsScore = static_cast<float>(lcs[shorter.size()]) / m;
     const float levenshteinScore = 1.0f - levenshtein(s, query) / std::max(n, m);
 
-    const auto valueTokens = tokenize(s);
-    const auto queryTokens = tokenize(query);
-    const std::unordered_set<int> valueSet(valueTokens.begin(), valueTokens.end());
-    const std::unordered_set<int> querySet(queryTokens.begin(), queryTokens.end());
     std::size_t overlap = 0;
-    for (int token : querySet) overlap += valueSet.count(token);
+    for (int token : querySet) overlap += field.tokens.count(token);
     const float tokenScore = querySet.empty() ? 0.0f
         : static_cast<float>(overlap) / querySet.size();
 

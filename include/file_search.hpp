@@ -4,6 +4,7 @@
 #include <functional>
 #include <sentencepiece_processor.h>
 #include <unordered_map>
+#include <unordered_set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -83,9 +84,26 @@ private:
     std::vector<ApplicationMetadata> apps_;
     sentencepiece::SentencePieceProcessor tokenizer_;
     bool tokenizerReady_ = false;
+    bool tokenizerModelReady_ = false;
     std::unordered_map<int, std::vector<std::pair<float, int>>> tokenPostings_;
 
+    struct FirChoiceField {
+        std::string text;
+        std::unordered_set<int> tokens;
+        float weight = 0.0f;
+    };
+    struct FirChoiceApplication {
+        std::vector<FirChoiceField> fields;
+        std::vector<FirChoiceField> keywords;
+        std::vector<FirChoiceField> categories;
+    };
+    std::vector<FirChoiceApplication> firChoiceCache_;
+    bool firChoiceReady_ = false;
+
     std::vector<int> tokenize(const std::string& text) const;
+    void loadTokenizer();
+    void cacheFirChoice();
+    std::vector<std::pair<float, int>> firChoiceSearch(const std::string& query);
     void indexTokens();
     std::vector<std::pair<float, int>> tokenizerSearch(const std::string& query);
 
@@ -102,7 +120,8 @@ private:
     static bool substring(const std::string& s1, const std::string& s2);
     static bool subsequence(const std::string& s1, const std::string& s2);
     static float levenshtein(const std::string& s1, const std::string& s2);
-    float firchoice(const std::string& s1, const std::string& s2);
+    float firchoice(const FirChoiceField& field, const std::string& query,
+                    const std::unordered_set<int>& queryTokens);
 
 };
 

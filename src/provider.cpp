@@ -32,7 +32,8 @@ size_t CurlProvider::WriteCallback(void* contents, size_t size, size_t nmemb, vo
 }
 
 
-std::optional<std::string> CurlProvider::query(const std::string& url) {
+std::optional<std::string> CurlProvider::query(const std::string& url,
+                                             const std::function<bool()>& cancelled) {
     std::string response;
 
     curl_easy_setopt(curl_, CURLOPT_URL, url.data());
@@ -43,8 +44,17 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
     curl_easy_setopt(curl_, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl_, CURLOPT_WRITEFUNCTION, WriteCallback);
     curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response);
+    curl_easy_setopt(curl_, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl_, CURLOPT_XFERINFOFUNCTION,
+        +[](void* data, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> int {
+            const auto& cancelled = *static_cast<const std::function<bool()>*>(data);
+            return cancelled && cancelled() ? 1 : 0;
+        });
+    curl_easy_setopt(curl_, CURLOPT_XFERINFODATA, &cancelled);
 
     CURLcode res = curl_easy_perform(curl_);
+    curl_easy_setopt(curl_, CURLOPT_XFERINFODATA, nullptr);
+    curl_easy_setopt(curl_, CURLOPT_WRITEDATA, nullptr);
     if (res != CURLE_OK) {
         return std::nullopt;
     }
@@ -53,8 +63,12 @@ std::optional<std::string> CurlProvider::query(const std::string& url) {
 }
 
 
-std::vector<std::string> SearchProvider::fetch(const SearchQuery& query) {
-    if (query.text.empty()) {
+std::vector<std::string> SearchProvider::fetch(const SearchQuery& query,
+                                             const std::function<bool()>& cancelled) {
+    // A persistent easy handle retains connections and DNS/TLS caches. Only one
+    // worker may use it at a time; superseded queued requests skip the network.
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (query.text.empty() || (cancelled && cancelled())) {
         return {};
     }
 
@@ -65,8 +79,8 @@ std::vector<std::string> SearchProvider::fetch(const SearchQuery& query) {
     const std::string text(encoded);
     curl_free(encoded);
 
-    const auto response = curl_.query(query.suggestionsUrl + text);
-    if (!response) {
+    const auto response = curl_.query(query.suggestionsUrl + text, cancelled);
+    if (!response || (cancelled && cancelled())) {
         return {};
     }
     switch (query.type) {

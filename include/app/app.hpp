@@ -4,7 +4,10 @@
 #include "file_search.hpp"
 #include <toml++/toml.hpp>
 #include <vector>
+#include <unordered_map>
 #include <memory>
+#include <future>
+#include <glibmm/dispatcher.h>
 #include <gtkmm.h>
 #include <gtk-layer-shell.h>
 #include <gtkmm/application.h>
@@ -29,12 +32,17 @@ private:
 
     sigc::connection debounceTimer_;
     std::shared_ptr<SearchQuery> currentQuery_;
+    std::shared_ptr<SearchProvider> searchProvider_ = std::make_shared<SearchProvider>();
     struct SuggestionRow {
         Gtk::Box* box;
         Gtk::Label* label;
     };
     std::vector<SuggestionRow> suggestionRows_;
-    AppSearcher appSearcher_;
+    std::unordered_map<int, SuggestionRow> appRows_;
+    std::vector<SuggestionRow> textRows_;
+    std::unique_ptr<AppSearcher> appSearcher_;
+    Glib::Dispatcher catalogReady_;
+    std::future<std::unique_ptr<AppSearcher>> catalogWorker_;
     std::vector<int> appMatches_;
     SearchAlgorithms selectedAlg_;
     std::string typedInput_;
