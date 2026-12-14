@@ -8,3 +8,8 @@ models
 
 tokenizer/benchmark-results.json
 tokenizer/queries_llm.jsonl
+
+.direnv
+.dir-locals.el
+.envrc
+compile_commands.json
