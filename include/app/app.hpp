@@ -47,6 +47,7 @@ private:
     SearchAlgorithms selectedAlg_;
     std::string typedInput_;
     int selectedRow_ = -1;
+    bool launchPending_ = false;
     bool applyingSuggestion_ = false;
     bool showCommands_ = true;
     bool suggestCommands_ = true;

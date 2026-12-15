@@ -293,8 +293,32 @@ void FirShellApp::run() {
     currentQuery_.reset();
 }
 
+static bool launchDirect(GDesktopAppInfo* desktop, GError** error) {
+    const auto flags = static_cast<GSpawnFlags>(
+        G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL);
+    return g_desktop_app_info_launch_uris_as_manager(
+        desktop, nullptr, nullptr, flags, nullptr, nullptr, nullptr, nullptr, error);
+}
+
+static bool launchExecFallback(GDesktopAppInfo* desktop, GError** error) {
+    g_autoptr(GKeyFile) entry = g_key_file_new();
+    if (!g_key_file_load_from_file(entry, g_desktop_app_info_get_filename(desktop),
+                                   G_KEY_FILE_NONE, error)) {
+        return false;
+    }
+    g_key_file_set_boolean(entry, G_KEY_FILE_DESKTOP_GROUP, "DBusActivatable", false);
+    g_autoptr(GDesktopAppInfo) direct = g_desktop_app_info_new_from_keyfile(entry);
+    if (!direct) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                            "Desktop entry has no usable Exec command");
+        return false;
+    }
+    return launchDirect(direct, error);
+}
+
 void FirShellApp::executeQuery() {
     debounceTimer_.disconnect();
+    if (launchPending_) return;
     if (!appMatches_.empty()) {
         const auto index = appMatches_[selectedRow_ >= 0 ? selectedRow_ : 0];
         const auto& app = appSearcher_->apps()[index];
@@ -303,11 +327,32 @@ void FirShellApp::executeQuery() {
             g_warning("Could not find desktop entry %s", app.id.c_str());
             return;
         }
+        if (g_desktop_app_info_get_boolean(desktop, "DBusActivatable")) {
+            launchPending_ = true;
+            g_app_info_launch_uris_async(G_APP_INFO(desktop), nullptr, nullptr, nullptr,
+                [](GObject* source, GAsyncResult* result, gpointer data) {
+                    auto* self = static_cast<FirShellApp*>(data);
+                    self->launchPending_ = false;
+                    g_autoptr(GError) error = nullptr;
+                    if (!g_app_info_launch_uris_finish(G_APP_INFO(source), result, &error)) {
+                        g_warning("Could not activate %s: %s", g_app_info_get_id(G_APP_INFO(source)),
+                                  error->message);
+                        if (!g_desktop_app_info_has_key(G_DESKTOP_APP_INFO(source), "Exec")) return;
+                        g_clear_error(&error);
+                        if (!launchExecFallback(G_DESKTOP_APP_INFO(source), &error)) {
+                            g_warning("Could not launch %s: %s", g_app_info_get_id(G_APP_INFO(source)),
+                                      error->message);
+                            return;
+                        }
+                    }
+                    self->window_.close();
+                    self->gtkApp_->quit();
+                }, this);
+            g_object_unref(desktop);
+            return;
+        }
         GError* error = nullptr;
-        const auto flags = static_cast<GSpawnFlags>(
-            G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL);
-        const bool launched = g_desktop_app_info_launch_uris_as_manager(
-            desktop, nullptr, nullptr, flags, nullptr, nullptr, nullptr, nullptr, &error);
+        const bool launched = launchDirect(desktop, &error);
         g_object_unref(desktop);
         if (!launched) {
             g_warning("Could not launch %s: %s", app.name.c_str(), error->message);
