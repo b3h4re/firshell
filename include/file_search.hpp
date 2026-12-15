@@ -1,7 +1,6 @@
 #pragma once
 
 
-#include <functional>
 #include <sentencepiece_processor.h>
 #include <unordered_map>
 #include <unordered_set>
@@ -72,9 +71,12 @@ public:
 
 private:
     using CompBool = bool(*)(const std::string&, const std::string&);
-    using CompFloat = float(*)(const std::string&, const std::string&);
+    using CompDist = float(*)(const std::string&, const std::string&);
 
-    using CompVariant = std::variant<CompBool, CompFloat>;
+    struct FirChoiceField;
+    using CompScore = float (*)(const FirChoiceField&, const std::string&,  const std::unordered_set<int>&);
+    struct IndexedSearch {};
+    using CompVariant = std::variant<CompBool, CompDist, CompScore, IndexedSearch>;
 
     void getApplications();
 
@@ -92,36 +94,26 @@ private:
         std::unordered_set<int> tokens;
         float weight = 0.0f;
     };
-    struct FirChoiceApplication {
-        std::vector<FirChoiceField> fields;
-        std::vector<FirChoiceField> keywords;
-        std::vector<FirChoiceField> categories;
-    };
-    std::vector<FirChoiceApplication> firChoiceCache_;
+    std::vector<std::vector<FirChoiceField>> firChoiceCache_;
     bool firChoiceReady_ = false;
 
     std::vector<int> tokenize(const std::string& text) const;
     void loadTokenizer();
     void cacheFirChoice();
-    std::vector<std::pair<float, int>> firChoiceSearch(const std::string& query);
     void indexTokens();
-    std::vector<std::pair<float, int>> tokenizerSearch(const std::string& query);
 
     std::vector<std::pair<float, int>> matchVar(const std::string& s, CompVariant comp);
-
+    std::vector<std::pair<float, int>> match(const std::string& query, CompScore score);
+    std::vector<std::pair<float, int>> match(const std::string& query, IndexedSearch);
     std::vector<std::pair<float, int>> match(const std::string& s, CompBool matchFunc);
-    std::vector<std::pair<float, int>> match(const std::string& s, CompFloat matchFunc);
+    std::vector<std::pair<float, int>> match(const std::string& s, CompDist distance);
 
-    std::vector<std::pair<float, int>> matchScores(
-        const std::string& s, const std::function<float(const std::string&, const std::string&)>& score,
-        bool similarity);
 
     static bool exact(const std::string& s1, const std::string& s2);
     static bool substring(const std::string& s1, const std::string& s2);
     static bool subsequence(const std::string& s1, const std::string& s2);
     static float levenshtein(const std::string& s1, const std::string& s2);
-    float firchoice(const FirChoiceField& field, const std::string& query,
-                    const std::unordered_set<int>& queryTokens);
+    static float firchoice(const FirChoiceField& field, const std::string& query, const std::unordered_set<int>& queryTokens);
 
 };
 
