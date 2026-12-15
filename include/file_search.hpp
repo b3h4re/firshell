@@ -74,9 +74,9 @@ private:
     using CompDist = float(*)(const std::string&, const std::string&);
 
     struct FirChoiceField;
-    using CompScore = float (*)(const FirChoiceField&, const std::string&,  const std::unordered_set<int>&);
+    using CompScoreToken = float (*)(const FirChoiceField&, const std::string&,  const std::unordered_set<int>&);
     struct IndexedSearch {};
-    using CompVariant = std::variant<CompBool, CompDist, CompScore, IndexedSearch>;
+    using CompVariant = std::variant<CompBool, CompDist, CompScoreToken, IndexedSearch>;
 
     void getApplications();
 
@@ -103,7 +103,7 @@ private:
     void indexTokens();
 
     std::vector<std::pair<float, int>> matchVar(const std::string& s, CompVariant comp);
-    std::vector<std::pair<float, int>> match(const std::string& query, CompScore score);
+    std::vector<std::pair<float, int>> match(const std::string& query, CompScoreToken score);
     std::vector<std::pair<float, int>> match(const std::string& query, IndexedSearch);
     std::vector<std::pair<float, int>> match(const std::string& s, CompBool matchFunc);
     std::vector<std::pair<float, int>> match(const std::string& s, CompDist distance);

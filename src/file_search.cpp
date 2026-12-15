@@ -325,7 +325,7 @@ void AppSearcher::cacheFirChoice() {
     firChoiceReady_ = true;
 }
 
-std::vector<std::pair<float, int>> AppSearcher::match(const std::string& query, CompScore score) {
+std::vector<std::pair<float, int>> AppSearcher::match(const std::string& query, CompScoreToken score) {
     std::vector<std::pair<float, int>> results(apps_.size(), {0.0f, 0});
 
     for (std::size_t i = 0; i < apps_.size(); ++i) {
