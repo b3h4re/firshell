@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cmath>
+#include <cstdint>
+#include <string>
 #include <unordered_set>
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
@@ -133,8 +135,9 @@ std::vector<std::pair<float, int>> AppSearcher::searchApp(const std::string& que
         case SearchAlgorithms::SubString: { matcher = substring; break; }
         case SearchAlgorithms::ApproximateSubsequenceMatching: { matcher = subsequence; break; }
         case SearchAlgorithms::Levenshtein: { matcher = levenshtein; break; }
-        case SearchAlgorithms::FirChoice: { matcher = firchoice; break;}
-        case SearchAlgorithms::Tokenizer: { matcher = IndexedSearch{}; break;}
+        case SearchAlgorithms::FirChoice: { matcher = firchoice; break; }
+        case SearchAlgorithms::Tokenizer: { matcher = IndexedSearch{}; break; }
+        case SearchAlgorithms::FuzzyvV1: { matcher = scoreFuzzyV1; break; }
         default:
             throw std::invalid_argument("Unknown search method");
     }
@@ -262,7 +265,174 @@ std::vector<std::pair<float, int>> AppSearcher::match(const std::string& query, 
     return results;
 }
 
-float AppSearcher::levenshtein(const std::string& s1, const std::string& s2) {
+namespace {
+
+double M(std::size_t j, std::size_t l, const std::string& s1, const std::string& s2) {
+    if (s1.data()[j] == s2.data()[l+1]) {
+        return 1.0;
+    }
+    return 0.0;
+}
+
+double C(std::size_t i, std::size_t j) {
+    return i + 1 == j ? 1.0 : 0.0;
+}
+
+double boundary(const std::string& s, std::size_t i) {
+    if (i == 0) {
+        return 1.0;
+    }
+    for (char c : SEPARATOR_SYMBOLS) {
+        if (c == s.data()[i-1]) {
+            return 1.0;
+        }
+    }
+    return 0.0;
+}
+
+double B(std::size_t j, std::size_t l, const std::string& s1, const std::string& s2) {
+    return M(j, l, s1, s2) * boundary(s1, j) * boundary(s2, l+1);
+}
+
+double G(int64_t i, int64_t j) {
+    return static_cast<double>(std::abs(i - j) - 1);
+}
+
+double P(std::size_t i, std::size_t j, std::size_t l, const std::string& s1, const std::string& s2) {
+    std::size_t numMismatch = (s1.data()[i] == s2.data()[l] ? 1 : 0) + (s1.data()[j] == s2.data()[l+1] ? 1 : 0);
+
+    double similarity = std::pow(1 - static_cast<double>(numMismatch) / 4.0, FzfConstants::Q);
+
+    const double C1 = std::pow(0.5, FzfConstants::Q);
+
+    double normSim = (similarity - C1) / (1 - C1);
+    return std::clamp(normSim, 0.0, 1.0);
+}
+
+double R(int64_t i, int64_t j) {
+    return static_cast<double>(std::max((int64_t)0, i - j));
+}
+
+
+double weight(std::size_t i, std::size_t j, std::size_t l, const std::string& s1, const std::string& s2) {
+    return FzfConstants::ALPHA * M(j, l, s1, s2) + FzfConstants::BETA * C(i, j) + FzfConstants::GAMMA * B(j, l, s1, s2) -
+            FzfConstants::LAMBDA * G(i, j) + FzfConstants::ETA * P(i, j, l, s1, s2) - FzfConstants::RHO * R(i, j);
+}
+
+
+}
+
+
+float AppSearcher::scoreFuzzyV1(const std::string& s, const std::string& query) {
+    if (s.empty() || query.empty()) {
+        return -1.0f;
+    }
+
+    const auto& longer = s.size() >= query.size() ? s : query;
+    const auto& shorter = s.size() >= query.size() ? query : s;
+
+    const std::size_t n = longer.size();
+    const std::size_t m = shorter.size();
+
+
+    double bestScore = -std::numeric_limits<double>::infinity();
+
+    for (std::size_t start = 0; start < n; ++start) {
+
+        std::vector<bool> visited(n, false);
+
+        visited[start] = true;
+
+
+        const double initialMatch = longer[start] == shorter[0] ? 1.0 : 0.0;
+
+        const double initialBoundary = initialMatch * boundary(longer, start) * boundary(shorter, 0);
+
+        double totalScore = FzfConstants::ALPHA * initialMatch + FzfConstants::GAMMA * initialBoundary;
+
+        std::size_t current = start;
+
+        for (std::size_t l = 0; l + 1 < m; ++l) {
+
+            double maxWeight = -std::numeric_limits<double>::infinity();
+
+            std::size_t next = n;
+
+            for (std::size_t j = 0; j < n; ++j) {
+
+                if (visited[j]) {
+                    continue;
+                }
+
+                const double candidateWeight =
+                    weight(current, j, l, longer, shorter);
+
+                if (candidateWeight > maxWeight) {
+                    maxWeight = candidateWeight;
+                    next = j;
+                }
+            }
+
+            if (next == n) {
+                break;
+            }
+
+            totalScore += maxWeight;
+
+            visited[next] = true;
+            current = next;
+        }
+
+        bestScore = std::max(bestScore, totalScore);
+    }
+    
+
+    return static_cast<float>(bestScore / static_cast<double>(query.size()));
+}
+
+std::vector<std::pair<float, int>> AppSearcher::match(const std::string& query, CompScore score) {
+    const auto s = safeString(query);
+    std::vector<std::pair<float, int>> res(apps_.size(), {0.0f, 0});
+    for (size_t i = 0; i < apps_.size(); ++i) {
+        res[i].second = i;
+    }
+    if (s.empty()) {
+        return res;
+    }
+
+
+    for (size_t i = 0; i < apps_.size(); ++i) {
+        auto& a = apps_[i];
+        float& prio = res[i].first;
+
+        for (auto& [field, ref] : ApplicationMetadata::mapping) {
+            const auto& value = a.*ref;
+            if (value.empty()) {
+                continue;
+            }
+
+            prio += PriorityTable::get(field) * score(safeString(value), s);
+        }
+
+        for (const auto& keyword : a.keywords) {
+            prio += PriorityTable::get("keywords") / a.keywords.size() * score(safeString(keyword), s);
+        }
+        for (const auto& category : a.categories) {
+            prio += PriorityTable::get("categories") / a.categories.size() * score(safeString(category), s);
+        }
+    }
+
+    auto pairCompair = [](std::pair<float, int> a, std::pair<float, int> b) {
+        return a.first > b.first;
+    };
+
+    std::sort(res.begin(), res.end(), pairCompair);
+
+    return res;
+
+}
+
+float AppSearcher::levenshtein(const std::string& s1, const std::string& s2, int flag) {
     if (s1.empty() || s2.empty()) {
         return static_cast<float>(s1.size() + s2.size());
     }
@@ -418,14 +588,14 @@ std::vector<std::pair<float, int>> AppSearcher::match(const std::string& query, 
                 continue;
             }
 
-            prio += PriorityTable::get(field) / distance(safeString(value), s);
+            prio += PriorityTable::get(field) / distance(safeString(value), s, 0);
         }
 
         for (const auto& keyword : a.keywords) {
-            prio += PriorityTable::get("keywords") / a.keywords.size() / (1.0f + distance(keyword, s));
+            prio += PriorityTable::get("keywords") / a.keywords.size() / (1.0f + distance(keyword, s, 0));
         }
         for (const auto& category : a.categories) {
-            prio += PriorityTable::get("categories") / a.categories.size() / (1.0f + distance(category, s));
+            prio += PriorityTable::get("categories") / a.categories.size() / (1.0f + distance(category, s, 0));
         }
     }
 

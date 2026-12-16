@@ -48,6 +48,8 @@ void FirShellApp::applyConfig(const toml::table& cfg) {
         selectedAlg_ = SearchAlgorithms::Tokenizer;
     } else if (algStr == "levenshtein") {
         selectedAlg_ = SearchAlgorithms::Levenshtein;
+    } else if (algStr == "fuzzyv1") {
+        selectedAlg_ = SearchAlgorithms::FuzzyvV1;
     } else {
         selectedAlg_ = SearchAlgorithms::Exact;
     }

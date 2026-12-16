@@ -7,6 +7,7 @@
 #include <string>
 #include <variant>
 #include <vector>
+#include <array>
 
 
 namespace firshell {
@@ -17,8 +18,24 @@ enum class SearchAlgorithms{
     ApproximateSubsequenceMatching,
     Levenshtein,
     Tokenizer,
-    FirChoice
+    FirChoice,
+    FuzzyvV1
 };
+
+
+struct FzfConstants {
+    constexpr static double ALPHA  = 0.96330411;
+    constexpr static double BETA   = 0.40234568;
+    constexpr static double GAMMA  = 0.89415331;
+    constexpr static double LAMBDA = 0.00644838;
+    constexpr static double ETA    = 0.45192984;
+    constexpr static double RHO    = 0.02974598;
+    constexpr static double Q      = 0.40374121;
+    constexpr static double KAPPA  = 1.49515053;
+};
+
+constexpr std::array<char, 8> SEPARATOR_SYMBOLS = {' ', '_', '-', '/', '.', ',', ':', '\t'};
+
 
 
 
@@ -71,12 +88,13 @@ public:
 
 private:
     using CompBool = bool(*)(const std::string&, const std::string&);
-    using CompDist = float(*)(const std::string&, const std::string&);
+    using CompDist = float(*)(const std::string&, const std::string&, int flag);
+    using CompScore = float(*)(const std::string&, const std::string&);
 
     struct FirChoiceField;
     using CompScoreToken = float (*)(const FirChoiceField&, const std::string&,  const std::unordered_set<int>&);
     struct IndexedSearch {};
-    using CompVariant = std::variant<CompBool, CompDist, CompScoreToken, IndexedSearch>;
+    using CompVariant = std::variant<CompBool, CompDist, CompScoreToken, IndexedSearch, CompScore>;
 
     void getApplications();
 
@@ -107,13 +125,15 @@ private:
     std::vector<std::pair<float, int>> match(const std::string& query, IndexedSearch);
     std::vector<std::pair<float, int>> match(const std::string& s, CompBool matchFunc);
     std::vector<std::pair<float, int>> match(const std::string& s, CompDist distance);
+    std::vector<std::pair<float, int>> match(const std::string& s, CompScore score);
 
 
     static bool exact(const std::string& s1, const std::string& s2);
     static bool substring(const std::string& s1, const std::string& s2);
     static bool subsequence(const std::string& s1, const std::string& s2);
-    static float levenshtein(const std::string& s1, const std::string& s2);
+    static float levenshtein(const std::string& s1, const std::string& s2, int flag=0);
     static float firchoice(const FirChoiceField& field, const std::string& query, const std::unordered_set<int>& queryTokens);
+    static float scoreFuzzyV1(const std::string& s1, const std::string& s2);
 
 };
 
