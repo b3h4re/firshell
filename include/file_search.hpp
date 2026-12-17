@@ -8,6 +8,7 @@
 #include <variant>
 #include <vector>
 #include <array>
+#include <cstddef>
 
 
 namespace firshell {
@@ -24,17 +25,27 @@ enum class SearchAlgorithms{
 
 
 struct FzfConstants {
-    constexpr static double ALPHA  = 0.96330411;
-    constexpr static double BETA   = 0.40234568;
-    constexpr static double GAMMA  = 0.89415331;
-    constexpr static double LAMBDA = 0.00644838;
-    constexpr static double ETA    = 0.45192984;
-    constexpr static double RHO    = 0.02974598;
-    constexpr static double Q      = 0.40374121;
-    constexpr static double KAPPA  = 1.49515053;
+    // trainable
+    constexpr static double ALPHA  = 0.81351800621376880;
+    constexpr static double BETA   = 0.12393919426443945;
+    constexpr static double GAMMA  = 0.62856881159633740;
+    constexpr static double LAMBDA = 0.27674958550759330;
+    constexpr static double ETA    = 0.25190826536742150;
+    constexpr static double RHO    = 0.06762786209619243;
+    constexpr static double Q      = 1.68561363841166180;
+    constexpr static double KAPPA  = 0.49393911857214980;
+    constexpr static double SIGMA_PX = 83.21833944851159;
+    constexpr static double TAU    = 2.88962580158974220;
+    constexpr static double XI_EDIT = 1.2766606179685431;
+
+    // fixed
+    constexpr static double SAME_KEY_FACTOR = 0.8;
+    constexpr static double CROSS_SCRIPT_FACTOR = 0.0;
+    constexpr static std::size_t MIN_PREFIX_CHARS = 3;
+    static_assert(Q > 0.0 && SIGMA_PX > 0.0);
 };
 
-constexpr std::array<char, 8> SEPARATOR_SYMBOLS = {' ', '_', '-', '/', '.', ',', ':', '\t'};
+constexpr std::array<char, 9> SEPARATOR_SYMBOLS = {' ', '_', '-', '/', '.', ',', ':', '\t', '\\'};
 
 
 

@@ -1,9 +1,12 @@
 #include "file_search.hpp"
+#include "keyboard.hpp"
 #include "field_priority.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <cmath>
+#include <limits>
+#include <cctype>
 #include <cstdint>
 #include <string>
 #include <unordered_set>
@@ -267,127 +270,136 @@ std::vector<std::pair<float, int>> AppSearcher::match(const std::string& query, 
 
 namespace {
 
-double M(std::size_t j, std::size_t l, const std::string& s1, const std::string& s2) {
-    if (s1.data()[j] == s2.data()[l+1]) {
-        return 1.0;
-    }
-    return 0.0;
+using Text = std::u32string;
+
+// Decode UTF-8 once per field. Python's len() counts Unicode code points.
+Text decode(const std::string& s) {
+    glong count = 0;
+    auto* raw = g_utf8_to_ucs4(s.data(), static_cast<glong>(s.size()),
+                              nullptr, &count, nullptr);
+    if (!raw) return {};
+    Text result;
+    result.reserve(static_cast<std::size_t>(count));
+    for (glong k = 0; k < count; ++k) result.push_back(static_cast<char32_t>(raw[k]));
+    g_free(raw);
+    return result;
 }
 
-double C(std::size_t i, std::size_t j) {
-    return i + 1 == j ? 1.0 : 0.0;
+Text normalized(const std::string& s, bool casefold) {
+    gchar* raw = casefold ? g_utf8_casefold(s.data(), static_cast<gssize>(s.size()))
+                          : g_utf8_strdown(s.data(), static_cast<gssize>(s.size()));
+    if (!raw) return {};
+    auto result = decode(raw);
+    g_free(raw);
+    return result;
 }
 
-double boundary(const std::string& s, std::size_t i) {
-    if (i == 0) {
-        return 1.0;
+bool boundary(const Text& s, std::size_t i) {
+    if (i == 0) return true;
+    for (char c : SEPARATOR_SYMBOLS) if (s[i-1] == static_cast<char32_t>(c)) return true;
+    return false;
+}
+
+// Python prefix_coverage: lowercase query, keep alphanumerics; split candidate
+// into alphanumeric runs. GLib and Python may differ for rare Unicode cases.
+bool alnum(char32_t c) {
+    return g_unichar_isalnum(static_cast<gunichar>(c));
+}
+
+double prefixCoverage(const std::string& candidate, const std::string& query) {
+    auto q = normalized(query, false);
+    q.erase(std::remove_if(q.begin(), q.end(), [](char32_t c){ return !alnum(c); }), q.end());
+    if (q.empty()) return 0.0;
+    const auto d = normalized(candidate, false);
+    std::size_t best = 0;
+    for (std::size_t i = 0; i < d.size();) {
+        if (!alnum(d[i])) { ++i; continue; }
+        const auto begin = i;
+        while (i < d.size() && alnum(d[i])) ++i;
+        std::size_t k = 0;
+        while (k < q.size() && k < i-begin && d[begin+k] == q[k]) ++k;
+        best = std::max(best, k);
     }
-    for (char c : SEPARATOR_SYMBOLS) {
-        if (c == s.data()[i-1]) {
-            return 1.0;
+    return best >= FzfConstants::MIN_PREFIX_CHARS ? static_cast<double>(best)/q.size() : 0.0;
+}
+
+// Boundary-prefix Levenshtein, exactly the two-row recurrence in v4.
+double editSimilarity(const std::string& candidate, const std::string& query) {
+    const auto d = normalized(candidate, true), q = normalized(query, true);
+    if (q.empty()) return 0.0;
+    const std::size_t n = d.size(), m = q.size();
+    std::vector<std::size_t> prev(n+1), cur(n+1);
+    for (std::size_t j=1; j<=n; ++j)
+        prev[j] = j<n && boundary(d,j) ? 0 : prev[j-1]+1;
+    for (std::size_t i=1; i<=m; ++i) {
+        cur[0]=i;
+        for (std::size_t j=1; j<=n; ++j) {
+            const std::size_t cost = q[i-1]!=d[j-1];
+            cur[j]=std::min({prev[j]+1, cur[j-1]+1, prev[j-1]+cost});
         }
+        prev.swap(cur);
     }
-    return 0.0;
+    return 1.0-static_cast<double>(*std::min_element(prev.begin(),prev.end()))/m;
 }
 
-double B(std::size_t j, std::size_t l, const std::string& s1, const std::string& s2) {
-    return M(j, l, s1, s2) * boundary(s1, j) * boundary(s2, l+1);
+// Score a pair using precomputed per-character similarities. The path remains
+// greedy and the strict comparison preserves the lowest-index tie break.
+double greedyAlignment(const Text& longer, const Text& shorter) {
+    using F = FzfConstants;
+    const auto n=longer.size(), m=shorter.size();
+    static constexpr KeyboardLut lut(
+        F::SIGMA_PX, F::SAME_KEY_FACTOR, F::CROSS_SCRIPT_FACTOR
+    );
+    std::vector<double> matches(m*n);
+    std::vector<unsigned char> longBoundary(n), shortBoundary(m), visited(n);
+    for (std::size_t j=0; j<n; ++j) longBoundary[j]=boundary(longer,j);
+    for (std::size_t l=0; l<m; ++l) {
+        shortBoundary[l]=boundary(shorter,l);
+        for (std::size_t j=0; j<n; ++j) matches[l*n+j]=lut.get(longer[j],shorter[l]);
+    }
+    const double baseline=std::pow(0.5,F::Q), denom=1.0-baseline;
+    double best=-std::numeric_limits<double>::infinity();
+    for (std::size_t start=0; start<n; ++start) {
+        std::fill(visited.begin(),visited.end(),0);
+        visited[start]=1;
+        const double first=matches[start];
+        double total=F::ALPHA*first+F::GAMMA*first*longBoundary[start]*shortBoundary[0];
+        std::size_t i=start;
+        for (std::size_t l=0; l+1<m; ++l) {
+            const double u=matches[l*n+i];
+            double bestW=-std::numeric_limits<double>::infinity();
+            std::size_t next=n;
+            for (std::size_t j=0; j<n; ++j) {
+                if (visited[j]) continue;
+                const double v=matches[(l+1)*n+j];
+                const double product=u*v;
+                const double C=(j>i && j-i==1) ? product : 0.0;
+                const double B=v*longBoundary[j]*shortBoundary[l+1];
+                const double G=static_cast<double>((i>j ? i-j : j-i)-1);
+                const double R=i>j ? static_cast<double>(i-j) : 0.0;
+                const double P=std::clamp((std::pow(0.5+0.25*(u+v),F::Q)-baseline)/denom,0.0,1.0);
+                const double T=(i>j && i-j==1 && longer[i]!=longer[j] && shorter[l]!=shorter[l+1]) ? product : 0.0;
+                const double w=F::ALPHA*v+F::BETA*C+F::GAMMA*B-F::LAMBDA*G+F::ETA*P-F::RHO*R+F::TAU*T;
+                if (w>bestW) { bestW=w; next=j; }
+            }
+            if (next==n) throw std::logic_error("No unvisited fuzzy vertex");
+            total+=bestW; visited[next]=1; i=next;
+        }
+        best=std::max(best,total);
+    }
+    return best;
 }
 
-double G(int64_t i, int64_t j) {
-    return static_cast<double>(std::abs(i - j) - 1);
-}
-
-double P(std::size_t i, std::size_t j, std::size_t l, const std::string& s1, const std::string& s2) {
-    std::size_t numMismatch = (s1.data()[i] == s2.data()[l] ? 1 : 0) + (s1.data()[j] == s2.data()[l+1] ? 1 : 0);
-
-    double similarity = std::pow(1 - static_cast<double>(numMismatch) / 4.0, FzfConstants::Q);
-
-    const double C1 = std::pow(0.5, FzfConstants::Q);
-
-    double normSim = (similarity - C1) / (1 - C1);
-    return std::clamp(normSim, 0.0, 1.0);
-}
-
-double R(int64_t i, int64_t j) {
-    return static_cast<double>(std::max((int64_t)0, i - j));
-}
-
-
-double weight(std::size_t i, std::size_t j, std::size_t l, const std::string& s1, const std::string& s2) {
-    return FzfConstants::ALPHA * M(j, l, s1, s2) + FzfConstants::BETA * C(i, j) + FzfConstants::GAMMA * B(j, l, s1, s2) -
-            FzfConstants::LAMBDA * G(i, j) + FzfConstants::ETA * P(i, j, l, s1, s2) - FzfConstants::RHO * R(i, j);
-}
-
-
-}
-
+} // namespace
 
 float AppSearcher::scoreFuzzyV1(const std::string& s, const std::string& query) {
-    if (s.empty() || query.empty()) {
-        return -1.0f;
-    }
-
-    const auto& longer = s.size() >= query.size() ? s : query;
-    const auto& shorter = s.size() >= query.size() ? query : s;
-
-    const std::size_t n = longer.size();
-    const std::size_t m = shorter.size();
-
-
-    double bestScore = -std::numeric_limits<double>::infinity();
-
-    for (std::size_t start = 0; start < n; ++start) {
-
-        std::vector<bool> visited(n, false);
-
-        visited[start] = true;
-
-
-        const double initialMatch = longer[start] == shorter[0] ? 1.0 : 0.0;
-
-        const double initialBoundary = initialMatch * boundary(longer, start) * boundary(shorter, 0);
-
-        double totalScore = FzfConstants::ALPHA * initialMatch + FzfConstants::GAMMA * initialBoundary;
-
-        std::size_t current = start;
-
-        for (std::size_t l = 0; l + 1 < m; ++l) {
-
-            double maxWeight = -std::numeric_limits<double>::infinity();
-
-            std::size_t next = n;
-
-            for (std::size_t j = 0; j < n; ++j) {
-
-                if (visited[j]) {
-                    continue;
-                }
-
-                const double candidateWeight =
-                    weight(current, j, l, longer, shorter);
-
-                if (candidateWeight > maxWeight) {
-                    maxWeight = candidateWeight;
-                    next = j;
-                }
-            }
-
-            if (next == n) {
-                break;
-            }
-
-            totalScore += maxWeight;
-
-            visited[next] = true;
-            current = next;
-        }
-
-        bestScore = std::max(bestScore, totalScore);
-    }
-    
-
-    return static_cast<float>(bestScore / static_cast<double>(query.size()));
+    using F = FzfConstants;
+    const auto d=decode(s), q=decode(query);
+    if (d.empty() || q.empty()) return -1.0f;
+    const auto& longer=d.size()>=q.size() ? d : q;
+    const auto& shorter=d.size()>=q.size() ? q : d;
+    const double alignment=greedyAlignment(longer,shorter)/q.size();
+    return static_cast<float>(alignment+F::KAPPA*prefixCoverage(s,query)+F::XI_EDIT*editSimilarity(s,query));
 }
 
 std::vector<std::pair<float, int>> AppSearcher::match(const std::string& query, CompScore score) {
