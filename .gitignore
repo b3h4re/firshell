@@ -13,3 +13,4 @@ tokenizer/queries_llm.jsonl
 .dir-locals.el
 .envrc
 compile_commands.json
+algorithm-testing
