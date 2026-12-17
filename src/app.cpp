@@ -55,13 +55,13 @@ void FirShellApp::applyConfig(const toml::table& cfg) {
     }
 
     providers_ = {
-        {SearchType::OpenSearch, ":g", "Google", "https://google.com/search?q=", "https://suggestqueries.google.com/complete/search?client=firefox&q="},
-        {SearchType::DuckDuckGo, ":d", "DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com/ac/?q="},
-        {SearchType::OpenSearch, ":b", "Bing", "https://bing.com/search?q=", "https://api.bing.com/osjson.aspx?query="},
-        {SearchType::YouTube, ":yt", "YouTube","https://youtube.com/results?search_query=", "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q="},
-        {SearchType::OpenSearch, ":w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search=", "https://en.wikipedia.org/w/api.php?action=opensearch&format=json&search="},
-        {SearchType::OpenSearch, ":aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search=", "https://wiki.archlinux.org/api.php?action=opensearch&format=json&search="},
-        {SearchType::GitHub, ":gh", "GitHub", "https://github.com/search?q=", "https://api.github.com/search/repositories?q="}
+        {SearchType::OpenSearch, ":s:g", "Google", "https://google.com/search?q=", "https://suggestqueries.google.com/complete/search?client=firefox&q="},
+        {SearchType::DuckDuckGo, ":s:d", "DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com/ac/?q="},
+        {SearchType::OpenSearch, ":s:b", "Bing", "https://bing.com/search?q=", "https://api.bing.com/osjson.aspx?query="},
+        {SearchType::YouTube, ":s:yt", "YouTube","https://youtube.com/results?search_query=", "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q="},
+        {SearchType::OpenSearch, ":s:w", "Wikipedia", "https://en.wikipedia.org/w/index.php?search=", "https://en.wikipedia.org/w/api.php?action=opensearch&format=json&search="},
+        {SearchType::OpenSearch, ":s:aw", "ArchWiki", "https://wiki.archlinux.org/index.php?search=", "https://wiki.archlinux.org/api.php?action=opensearch&format=json&search="},
+        {SearchType::GitHub, ":s:gh", "GitHub", "https://github.com/search?q=", "https://api.github.com/search/repositories?q="}
     };
 
     const auto* entries = cfg["search"]["providers"].as_array();
@@ -83,8 +83,8 @@ void FirShellApp::applyConfig(const toml::table& cfg) {
             continue;
         }
 
-        std::string prefix = ":" + *command;
-        if (prefix == ":u" || command->find_first_of(" \t") != std::string::npos) {
+        std::string prefix = ":s:" + *command;
+        if (command->find_first_of(" \t") != std::string::npos) {
             continue;
         }
 

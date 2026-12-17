@@ -9,9 +9,10 @@ A keyboard-driven application and web search launcher for Wayland. Run `fir`, ty
 | Input | Action |
 | --- | --- |
 | `fire` | Find matching installed applications |
-| `:g linux audio` | Search Google |
-| `:gh waybar` | Search GitHub |
+| `:s:g linux audio` | Search Google |
+| `:s:gh waybar` | Search GitHub |
 | `:u example.org` | Open a URL |
+| `:s:` | Show search engine commands |
 | `:` | Show matching commands |
 
 Use **↑ / ↓** to select a suggestion and keep typing to edit it. **Esc** closes the launcher.
@@ -34,7 +35,7 @@ cmake --build build
 
 ## Configuration
 
-Set search engines, suggestions, and the URL opener in `~/.config/firshell/config.toml`. Customize the appearance in `~/.config/firshell/style.css`. Both files are optional. See the [example config](default.toml) and [stylesheet](style.css).
+Set search engines, suggestions, and the URL opener in `~/.config/firshell/config.toml`. Use bare command names in provider entries. For example, `"g"` registers `:s:g`. Customize the appearance in `~/.config/firshell/style.css`. Both files are optional. See the [example config](default.toml) and [stylesheet](style.css).
 
 Set the top-level `search_algorithm = "tokenizer"` in your TOML configuration to use
 SentencePiece token search with BM25 ranking. The bundled `fir-token-1` model is
