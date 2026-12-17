@@ -1,9 +1,9 @@
 # Options: exact, substring, subsequence, levenshtein, tokenizer, firchoice
-search_algorithm = "firchoice"
+search_algorithm = "fuzzyv1"
 
-show_query = true
-show_search_engine = true
-show_commands = true
+show_query = false
+show_search_engine = false
+show_commands = false
 
 [suggestions]
 enable = true
