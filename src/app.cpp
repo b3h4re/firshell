@@ -24,6 +24,9 @@ FirShellApp::FirShellApp(int& argc, char**& argv, const toml::table& config)
 }
 
 void FirShellApp::applyConfig(const toml::table& cfg) {
+    closeTerminalAfterExec_ = cfg["close_terminal_after_exec"].value_or(true);
+    keepTerminalForDisplay_ = cfg["keep_terminal_for_display"].value_or(true);
+    terminal_ = cfg["terminal"].value_or(std::string("default"));
     openIn_ = cfg["search"]["open_in"].value_or(std::string("default"));
     showCommands_ = cfg["show_commands"].value_or(true);
     const auto suggestions = cfg["suggestions"];
@@ -318,6 +321,41 @@ static bool launchExecFallback(GDesktopAppInfo* desktop, GError** error) {
     return launchDirect(direct, error);
 }
 
+static bool launchTerminal(std::string terminal, const std::string& command, GError** error) {
+    if (terminal == "default") {
+        const char* preferred = g_getenv("TERMINAL");
+        const char* candidates[] = {"xdg-terminal-exec", preferred, "x-terminal-emulator",
+                                    "gnome-terminal", "konsole", "kitty", "foot", "alacritty", "xterm"};
+        terminal.clear();
+        for (const char* candidate : candidates) {
+            if (!candidate || !*candidate) continue;
+            g_autofree char* path = g_find_program_in_path(candidate);
+            if (path) {
+                terminal = path;
+                break;
+            }
+        }
+        if (terminal.empty()) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "No terminal emulator found");
+            return false;
+        }
+    }
+
+    g_autofree char* name = g_path_get_basename(terminal.c_str());
+    const std::string_view emulator(name);
+    std::vector<const char*> args{terminal.c_str()};
+    if (emulator == "gnome-terminal" || emulator == "kgx") {
+        args.push_back("--");
+    } else if (emulator == "wezterm") {
+        args.insert(args.end(), {"start", "--"});
+    } else if (emulator != "xdg-terminal-exec" && emulator != "kitty" && emulator != "foot") {
+        args.push_back("-e");
+    }
+    args.insert(args.end(), {"/bin/sh", "-c", command.c_str(), nullptr});
+    g_autoptr(GSubprocess) child = g_subprocess_newv(args.data(), G_SUBPROCESS_FLAGS_NONE, error);
+    return child != nullptr;
+}
+
 void FirShellApp::executeQuery() {
     debounceTimer_.disconnect();
     if (launchPending_) return;
@@ -365,6 +403,22 @@ void FirShellApp::executeQuery() {
         gtkApp_->quit();
         return;
     }
+    if (!terminalCommand_.empty()) {
+        g_autoptr(GError) error = nullptr;
+        std::string command = terminalCommand_;
+        if (!closeTerminalAfterExec_) {
+            command += "\nexec \"${SHELL:-/bin/sh}\" -i";
+        } else if (keepTerminalForDisplay_) {
+            command += "\nprintf '\\nPress Enter to close...'; IFS= read -r reply";
+        }
+        if (!launchTerminal(terminal_, command, &error)) {
+            g_warning("Could not launch terminal: %s", error->message);
+            return;
+        }
+        window_.close();
+        gtkApp_->quit();
+        return;
+    }
     const auto url = url_.get_text();
     if (url.empty() || queryValue_.get_text().empty()) {
         return;
@@ -402,6 +456,7 @@ void FirShellApp::updateQuery() {
     std::string query = input;
     const SearchEngine* selected = nullptr;
     appMatches_.clear();
+    terminalCommand_.clear();
     url_.set_text("");
     url_.set_visible(false);
 
@@ -420,7 +475,16 @@ void FirShellApp::updateQuery() {
                 commands.push_back(":u   - launch url in " +
                     (openIn_.empty() || openIn_ == "default" ? std::string("default browser") : openIn_));
             }
+            if (std::string_view(":x").starts_with(keyword)) {
+                commands.push_back(":x   - run a terminal command");
+            }
             showSuggestions(commands);
+        }
+        if (keyword == ":x") {
+            terminalCommand_ = start == std::string::npos ? "" : input.substr(start);
+            engineValue_.set_text("Terminal");
+            queryValue_.set_text(terminalCommand_);
+            return;
         }
         if (keyword == ":u") {
             query = start == std::string::npos ? "" : input.substr(start);
