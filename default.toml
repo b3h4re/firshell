@@ -1,4 +1,4 @@
-# Options: exact, substring, subsequence, levenshtein, tokenizer, firchoice
+# Options: exact, substring, subsequence, levenshtein, fuzzyv1
 search_algorithm = "fuzzyv1"
 
 # Terminal executable for :x, or "default" for system selection

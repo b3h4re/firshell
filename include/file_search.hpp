@@ -1,9 +1,7 @@
 #pragma once
 
 
-#include <sentencepiece_processor.h>
 #include <unordered_map>
-#include <unordered_set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -18,8 +16,6 @@ enum class SearchAlgorithms{
     SubString,
     ApproximateSubsequenceMatching,
     Levenshtein,
-    Tokenizer,
-    FirChoice,
     FuzzyvV1
 };
 
@@ -102,10 +98,7 @@ private:
     using CompDist = float(*)(const std::string&, const std::string&, int flag);
     using CompScore = float(*)(const std::string&, const std::string&);
 
-    struct FirChoiceField;
-    using CompScoreToken = float (*)(const FirChoiceField&, const std::string&,  const std::unordered_set<int>&);
-    struct IndexedSearch {};
-    using CompVariant = std::variant<CompBool, CompDist, CompScoreToken, IndexedSearch, CompScore>;
+    using CompVariant = std::variant<CompBool, CompDist, CompScore>;
 
     void getApplications();
 
@@ -113,27 +106,8 @@ private:
     static std::string safeString(const std::string& str);
 
     std::vector<ApplicationMetadata> apps_;
-    sentencepiece::SentencePieceProcessor tokenizer_;
-    bool tokenizerReady_ = false;
-    bool tokenizerModelReady_ = false;
-    std::unordered_map<int, std::vector<std::pair<float, int>>> tokenPostings_;
-
-    struct FirChoiceField {
-        std::string text;
-        std::unordered_set<int> tokens;
-        float weight = 0.0f;
-    };
-    std::vector<std::vector<FirChoiceField>> firChoiceCache_;
-    bool firChoiceReady_ = false;
-
-    std::vector<int> tokenize(const std::string& text) const;
-    void loadTokenizer();
-    void cacheFirChoice();
-    void indexTokens();
 
     std::vector<std::pair<float, int>> matchVar(const std::string& s, CompVariant comp);
-    std::vector<std::pair<float, int>> match(const std::string& query, CompScoreToken score);
-    std::vector<std::pair<float, int>> match(const std::string& query, IndexedSearch);
     std::vector<std::pair<float, int>> match(const std::string& s, CompBool matchFunc);
     std::vector<std::pair<float, int>> match(const std::string& s, CompDist distance);
     std::vector<std::pair<float, int>> match(const std::string& s, CompScore score);
@@ -143,7 +117,6 @@ private:
     static bool substring(const std::string& s1, const std::string& s2);
     static bool subsequence(const std::string& s1, const std::string& s2);
     static float levenshtein(const std::string& s1, const std::string& s2, int flag=0);
-    static float firchoice(const FirChoiceField& field, const std::string& query, const std::unordered_set<int>& queryTokens);
     static float scoreFuzzyV1(const std::string& s1, const std::string& s2);
 
 };

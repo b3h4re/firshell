@@ -1,6 +1,6 @@
 {
   lib, stdenv, cmake, ninja, pkg-config, wrapGAppsHook3,
-  gtk3, gtkmm3, gtk-layer-shell, curl, nlohmann_json, tomlplusplus, sentencepiece, abseil-cpp,
+  gtk3, gtkmm3, gtk-layer-shell, curl, nlohmann_json, tomlplusplus,
 }:
 
 stdenv.mkDerivation {
@@ -10,13 +10,12 @@ stdenv.mkDerivation {
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
-      ./tokenizer/fir-token-1.model ./tokenizer/fir-token-1.vocab
       ./CMakeLists.txt ./src ./include ./default.toml ./style.css
     ];
   };
 
   nativeBuildInputs = [ cmake ninja pkg-config wrapGAppsHook3 ];
-  buildInputs = [ gtk3 gtkmm3 gtk-layer-shell curl nlohmann_json tomlplusplus sentencepiece abseil-cpp ];
+  buildInputs = [ gtk3 gtkmm3 gtk-layer-shell curl nlohmann_json tomlplusplus ];
 
   meta = {
     description = "Wayland web search launcher";
