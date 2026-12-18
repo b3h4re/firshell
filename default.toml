@@ -1,6 +1,13 @@
 # Options: exact, substring, subsequence, levenshtein, tokenizer, firchoice
 search_algorithm = "fuzzyv1"
 
+# Terminal executable for :x, or "default" for system selection
+terminal = "default"
+# Set to false to continue in an interactive shell after :x commands.
+close_terminal_after_exec = true
+# Wait for Enter before closing when close_terminal_after_exec is true.
+keep_terminal_for_display = true
+
 show_query = false
 show_search_engine = false
 show_commands = false

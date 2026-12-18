@@ -68,6 +68,10 @@ private:
     Gtk::Label queryValue_{""};
 
 
+    bool closeTerminalAfterExec_;
+    bool keepTerminalForDisplay_;
+    std::string terminal_;
+    std::string terminalCommand_;
     std::string openIn_;
     std::vector<SearchEngine> providers_;
 
