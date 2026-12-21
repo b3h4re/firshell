@@ -325,8 +325,12 @@ std::vector<std::pair<float, int>> AppSearcher::match(const std::string& query, 
             prio += PriorityTable::get(field) * score(safeString(value), s);
         }
 
-        for (const auto& keyword : a.keywords) {
-            prio += PriorityTable::get("keywords") * score(safeString(keyword), s);
+        if (!a.keywords.empty()) {
+            double keywordSum = 0.0;
+            for (const auto& keyword : a.keywords) {
+                keywordSum += score(safeString(keyword), s);
+            }
+            prio += PriorityTable::get("keywords") * (keywordSum / a.keywords.size());
         }
         for (const auto& category : a.categories) {
             prio += PriorityTable::get("categories") * score(safeString(category), s);

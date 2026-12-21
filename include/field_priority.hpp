@@ -37,12 +37,12 @@ private:
         {"id", 0.20f},
         {"desktopFilePath", 0.05},
         {"name", 10.0f},
-        {"genericName", 7.f},
+        {"genericName", 1.f},
         {"description", 0.6f},
         {"icon", 0.01f},
         {"executable", .8f},
         {"commandLine", 0.4f},
-        {"keywords", 0.5f},
+        {"keywords", 0.1f},
         {"categories", 0.4f}
     };
 

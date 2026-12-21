@@ -35,7 +35,7 @@ struct FzfConstants {
     constexpr static double XI_EDIT = 1.2766606179685431;
 
     // Maximum number of partial alignments retained per character.
-    static constexpr std::size_t K = 4;
+    static constexpr std::size_t K = 8;
     static_assert(K > 0);
 
     // fixed
