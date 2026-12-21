@@ -34,6 +34,10 @@ struct FzfConstants {
     constexpr static double TAU    = 2.88962580158974220;
     constexpr static double XI_EDIT = 1.2766606179685431;
 
+    // Maximum number of partial alignments retained per character.
+    static constexpr std::size_t K = 4;
+    static_assert(K > 0);
+
     // fixed
     constexpr static double SAME_KEY_FACTOR = 0.8;
     constexpr static double CROSS_SCRIPT_FACTOR = 0.0;

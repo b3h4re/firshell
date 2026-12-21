@@ -213,52 +213,80 @@ double editSimilarity(const std::string& candidate, const std::string& query) {
     return 1.0-static_cast<double>(*std::min_element(prev.begin(),prev.end()))/m;
 }
 
-// Score a pair using precomputed per-character similarities. The path remains
-// greedy and the strict comparison preserves the lowest-index tie break.
-double greedyAlignment(const Text& longer, const Text& shorter) {
+// Rank by cumulative score. Equal scores retain parent order, then position order.
+double beamAlignment(const Text& longer, const Text& shorter) {
     using F = FzfConstants;
-    const auto n=longer.size(), m=shorter.size();
-    static constexpr KeyboardLut lut(
-        F::SIGMA_PX, F::SAME_KEY_FACTOR, F::CROSS_SCRIPT_FACTOR
-    );
-    std::vector<double> matches(m*n);
-    std::vector<unsigned char> longBoundary(n), shortBoundary(m), visited(n);
-    for (std::size_t j=0; j<n; ++j) longBoundary[j]=boundary(longer,j);
-    for (std::size_t l=0; l<m; ++l) {
-        shortBoundary[l]=boundary(shorter,l);
-        for (std::size_t j=0; j<n; ++j) matches[l*n+j]=lut.get(longer[j],shorter[l]);
-    }
-    const double baseline=std::pow(0.5,F::Q), denom=1.0-baseline;
-    double best=-std::numeric_limits<double>::infinity();
-    for (std::size_t start=0; start<n; ++start) {
-        std::fill(visited.begin(),visited.end(),0);
-        visited[start]=1;
-        const double first=matches[start];
-        double total=F::ALPHA*first+F::GAMMA*first*longBoundary[start]*shortBoundary[0];
-        std::size_t i=start;
-        for (std::size_t l=0; l+1<m; ++l) {
-            const double u=matches[l*n+i];
-            double bestW=-std::numeric_limits<double>::infinity();
-            std::size_t next=n;
-            for (std::size_t j=0; j<n; ++j) {
-                if (visited[j]) continue;
-                const double v=matches[(l+1)*n+j];
-                const double product=u*v;
-                const double C=(j>i && j-i==1) ? product : 0.0;
-                const double B=v*longBoundary[j]*shortBoundary[l+1];
-                const double G=static_cast<double>((i>j ? i-j : j-i)-1);
-                const double R=i>j ? static_cast<double>(i-j) : 0.0;
-                const double P=std::clamp((std::pow(0.5+0.25*(u+v),F::Q)-baseline)/denom,0.0,1.0);
-                const double T=(i>j && i-j==1 && longer[i]!=longer[j] && shorter[l]!=shorter[l+1]) ? product : 0.0;
-                const double w=F::ALPHA*v+F::BETA*C+F::GAMMA*B-F::LAMBDA*G+F::ETA*P-F::RHO*R+F::TAU*T;
-                if (w>bestW) { bestW=w; next=j; }
-            }
-            if (next==n) throw std::logic_error("No unvisited fuzzy vertex");
-            total+=bestW; visited[next]=1; i=next;
+    static constexpr KeyboardLut lut(F::SIGMA_PX, F::SAME_KEY_FACTOR, F::CROSS_SCRIPT_FACTOR);
+    static const double baseline = std::pow(0.5, F::Q);
+    const auto n = longer.size();
+    struct Choice {
+        double score;
+        std::size_t position;
+        std::size_t parent;
+    };
+    std::array<Choice, F::K> beam, next;
+    std::size_t count = 0;
+    auto retain = [&](Choice choice) {
+        if (count == F::K && choice.score <= next[count - 1].score) return;
+        if (count < F::K) ++count;
+        std::size_t slot = count - 1;
+        while (slot && choice.score > next[slot - 1].score) {
+            next[slot] = next[slot - 1];
+            --slot;
         }
-        best=std::max(best,total);
+        next[slot] = choice;
+    };
+
+    std::vector<unsigned char> boundaries(n);
+    std::vector<double> previous(n), current(n);
+    for (std::size_t j = 0; j < n; ++j) {
+        boundaries[j] = boundary(longer, j);
+        previous[j] = lut.get(longer[j], shorter[0]);
+        retain({F::ALPHA * previous[j] + F::GAMMA * previous[j] * boundaries[j], j, 0});
     }
-    return best;
+    if (shorter.size() == 1) return next[0].score;
+
+    const std::size_t words = (n - 1) / 64 + 1;
+    std::vector<std::uint64_t> visited(F::K * words), scratch(visited.size());
+    for (std::size_t l = 1; l < shorter.size(); ++l) {
+        const auto parents = count;
+        std::copy_n(next.begin(), parents, beam.begin());
+        // Copy only surviving paths, once per level, into a separate generation.
+        for (std::size_t p = 0; p < parents; ++p) {
+            auto* bits = scratch.data() + p * words;
+            std::copy_n(visited.data() + beam[p].parent * words, words, bits);
+            const auto i = beam[p].position;
+            bits[i / 64] |= std::uint64_t{1} << (i % 64);
+        }
+        visited.swap(scratch);
+        count = 0;
+        const bool atBoundary = boundary(shorter, l);
+        const bool distinct = shorter[l - 1] != shorter[l];
+        for (std::size_t j = 0; j < n; ++j) current[j] = lut.get(longer[j], shorter[l]);
+        for (std::size_t p = 0; p < parents; ++p) {
+            const auto i = beam[p].position;
+            const auto* bits = visited.data() + p * words;
+            const double u = previous[i];
+            for (std::size_t j = 0; j < n; ++j) {
+                if (bits[j / 64] & (std::uint64_t{1} << (j % 64))) continue;
+                const double v = current[j];
+                const auto gap = i > j ? i - j : j - i;
+                const double affinity = std::clamp(
+                    (std::pow(0.5 + 0.25 * (u + v), F::Q) - baseline) / (1.0 - baseline),
+                    0.0, 1.0);
+                double weight = F::ALPHA * v + F::ETA * affinity - F::LAMBDA * (gap - 1);
+                if (atBoundary && boundaries[j]) weight += F::GAMMA * v;
+                if (j > i && gap == 1) weight += F::BETA * u * v;
+                if (j < i) {
+                    weight -= F::RHO * gap;
+                    if (gap == 1 && distinct && longer[i] != longer[j]) weight += F::TAU * u * v;
+                }
+                retain({beam[p].score + weight, j, p});
+            }
+        }
+        previous.swap(current);
+    }
+    return next[0].score;
 }
 
 } // namespace
@@ -269,7 +297,7 @@ float AppSearcher::scoreFuzzyV1(const std::string& s, const std::string& query) 
     if (d.empty() || q.empty()) return -1.0f;
     const auto& longer=d.size()>=q.size() ? d : q;
     const auto& shorter=d.size()>=q.size() ? q : d;
-    const double alignment=greedyAlignment(longer,shorter)/q.size();
+    const double alignment=beamAlignment(longer,shorter)/q.size();
     return static_cast<float>(alignment+F::KAPPA*prefixCoverage(s,query)+F::XI_EDIT*editSimilarity(s,query));
 }
 
